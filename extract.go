@@ -167,7 +167,9 @@ const (
 	// Loc and the Display reasons that block would have: what the file
 	// declares of the image is declared of its text. An image with no
 	// alternative text, or an empty one, gives no note.
-	// WarnPartImageOnly is still reported. For callers that want text
+	// WarnPartImageOnly is still reported, for a part of pictures alone
+	// whether they have alternative text or not: that text is the
+	// image's, not text of the part. For callers that want text
 	// only and know what they leave out.
 	ImagesNone
 )

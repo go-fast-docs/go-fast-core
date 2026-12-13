@@ -340,9 +340,10 @@ const (
 	// than in its content, and which a reader meets only through assistive
 	// technology or by pointing at it: aria-label, title, placeholder, an
 	// image map area's alt. It stands at the element's place, with the
-	// attribute's name in Attrs["attribute"]. No Display reason, but for
-	// the note that stands for an image with ImagesNone, which carries
-	// the reasons the image block would have.
+	// attribute's name in Attrs["attribute"]. No Display reason of its
+	// own: it carries the reasons the file declares for the element the
+	// attribute is on, and the note that stands for an image with
+	// ImagesNone those the image block would have.
 	NoteAttribute = "attribute"
 	// NoteHeaders: the headers of a message that a mail program does not
 	// show, one "Name: value" per line. No Display reason: the format
