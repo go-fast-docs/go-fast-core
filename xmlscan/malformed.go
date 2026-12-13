@@ -2,9 +2,9 @@ package xmlscan
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/binary"
 	"hash/maphash"
+	"math"
 	"math/bits"
 	"net/netip"
 	"slices"
@@ -597,7 +597,7 @@ func (s *Scanner) root() {
 // prefix. Two attributes are compared by the lengths of their local names
 // and their last bytes first, which their places in the tag give, and by
 // their names only where those are the same; a tag of more than eight
-// attributes, which few have, sorts them by those first.
+// attributes, which few have, sorts them by those first (dupSorted).
 func (s *Scanner) dupAttrs(expand bool) {
 	attrs, tag := s.attrs, s.tag
 	switch n := len(attrs); {
@@ -627,47 +627,71 @@ func (s *Scanner) dupAttrs(expand bool) {
 }
 
 // dupSorted is dupAttrs for a tag of many attributes. Each attribute is
-// given a print that two attributes sameAttr finds the same share: a hash
-// of its namespace and local name where expand finds its prefix bound
-// (but xmlns), else of its name. Sorted by print, an attribute is looked
-// at against those before it with its print: almost always only the same
-// attribute repeated, which the first look finds, so the time grows with
-// the attributes, not with their square, whatever their names (a print of
-// length and last byte put 1,024 attributes in one group: CORE-R6).
+// given a print that two attributes sameAttr finds the same share; sorted
+// by print, an attribute is looked at against those before it with its
+// print.
+//
+// The print is first what dupAttrs compares by, the length of the local
+// name and its last byte: it costs nothing to make and tells the names of
+// a tag apart well enough (none of 7,334 such tags of OpenDocument, Office
+// Open XML and other XML files needed more looks than 0.71 of the number
+// of its attributes). A tag that needs more looks than twice the number
+// of its attributes is sorted again, by a hash of each attribute: of its
+// namespace and local name where expand finds its prefix bound (but
+// xmlns), else of its name. Then an attribute is looked at against the
+// same attribute repeated, almost always, which the first look finds.
+//
+// So the time grows with the attributes, not with their square, whatever
+// their names (CORE-R6: 1,024 names of one length and last byte were one
+// group), and a tag whose names differ as names do pays for no hash:
+// hashing the names of every tag of more than eight attributes made the
+// scanner about 9% slower over OpenDocument files, which have such tags.
 func (s *Scanner) dupSorted(expand bool) {
 	keys := s.dupKeys[:0]
 	for i := range s.attrs {
-		keys = append(keys, dupKey{s.attrPrint(&s.attrs[i], expand), int32(i)})
+		a := &s.attrs[i]
+		keys = append(keys, (uint64(a.nameEnd-a.name-a.colon)<<8|uint64(s.tag[a.nameEnd-1]))<<32|uint64(i))
 	}
-	slices.SortFunc(keys, func(a, b dupKey) int {
-		if a.print != b.print {
-			return cmp.Compare(a.print, b.print)
-		}
-		return cmp.Compare(a.i, b.i)
-	})
+	s.dupKeys = keys
+	if s.dupGroups(keys, expand, 2*len(keys)) {
+		return
+	}
+	for i := range s.attrs {
+		keys[i] = s.attrPrint(&s.attrs[i], expand)<<32 | uint64(i)
+	}
+	s.dupGroups(keys, expand, math.MaxInt)
+}
+
+// dupGroups sorts keys, each an attribute's print in its high half and
+// its place in the tag in its low half, and counts the attributes that
+// are the same as one before them with the same print. It gives up, false
+// and nothing counted, once it has looked at more than most pairs.
+func (s *Scanner) dupGroups(keys []uint64, expand bool, most int) bool {
+	slices.Sort(keys)
+	dups, looks := 0, 0
 	for k := 1; k < len(keys); k++ {
-		for m := k - 1; m >= 0 && keys[m].print == keys[k].print; m-- {
-			s.dupLooks++
-			if s.sameAttr(int(keys[m].i), int(keys[k].i), expand) {
-				s.Stats.Malformed[RuleDuplicateAttr]++
+		for m := k - 1; m >= 0 && keys[m]>>32 == keys[k]>>32; m-- {
+			if looks == most {
+				s.dupLooks += looks
+				return false
+			}
+			looks++
+			if s.sameAttr(int(uint32(keys[m])), int(uint32(keys[k])), expand) {
+				dups++
 				break
 			}
 		}
 	}
-	s.dupKeys = keys
+	s.dupLooks += looks
+	s.Stats.Malformed[RuleDuplicateAttr] += dups
+	return true
 }
 
-// dupKey is an attribute's print and its place in the tag (dupSorted).
-type dupKey struct {
-	print uint64
-	i     int32
-}
-
-// dupSeed seeds the prints of dupSorted. The prints decide only the order
+// dupSeed seeds the hashes of dupSorted. The prints decide only the order
 // attributes are looked at in, not what is counted.
 var dupSeed = maphash.MakeSeed()
 
-// attrPrint is a's print for dupSorted.
+// attrPrint is a's hash for dupSorted, of which the low half is its print.
 func (s *Scanner) attrPrint(a *attr, expand bool) uint64 {
 	if expand && a.colon > 0 {
 		if p := s.attrPrefix(a); string(p) != "xmlns" {

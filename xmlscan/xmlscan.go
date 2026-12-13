@@ -635,7 +635,7 @@ type Scanner struct {
 	cutEnd      int64     // where the text cutBrackets counts for ends (cutAt)
 	fixValue    []byte    // an attribute value made valid UTF-8, before it is copied to attrBuf
 	namesHigh   bool      // a name in the current start tag has a byte beyond ASCII, or the element's name breaks a rule of names (badElem): names to look at closer
-	dupKeys     []dupKey  // the prints of a tag's attributes, sorted (dupSorted)
+	dupKeys     []uint64  // the prints of a tag's attributes and their places, sorted (dupSorted)
 	dupLooks    int       // pairs of attributes dupSorted looked at, for the tests
 	prefixed    bool      // an attribute of the current start tag has a prefix (attrFlaws)
 	raws        []rawName // the names as written of the open elements that are mended
