@@ -114,6 +114,7 @@ type tagCounts struct {
 	nameAt int  // where in the tag the last attribute name counted in RuleName starts
 	qAt    int  // where in the tag the last attribute name counted in RuleQName starts
 	cut    int  // attributes past MaxAttrs, counted in Stats.AttrsCut
+	late   bool // a namespace declaration is among them, kept in lateDecls
 }
 
 // tagNote returns the counts of the start tag being read.

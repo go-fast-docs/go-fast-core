@@ -604,7 +604,7 @@ type Scanner struct {
 	tokStart   int64
 	tokEnd     int64
 	attrs      []attr
-	lateDecls  []attr      // namespace declarations past MaxAttrs, bound all the same (push)
+	lateDecls  []attr      // namespace declarations past MaxAttrs of the last tag that had one, bound all the same (lateDecl, bindLate)
 	read       []readValue // values of attrs decoded or cut
 	tag        []byte      // the current start tag, which attrs index
 	pendingEnd bool        // an empty-element tag still owes its End
@@ -2589,7 +2589,7 @@ func (s *Scanner) startTag(b []byte) scanStatus {
 		return needMore
 	}
 	name := b[1:i]
-	s.attrs, s.lateDecls = s.attrs[:0], s.lateDecls[:0]
+	s.attrs = s.attrs[:0]
 	var selfClose, declares bool
 	switch {
 	case b[i] == '>':
@@ -2898,9 +2898,7 @@ func (s *Scanner) attrsStrict(b []byte, i int) (int, bool, bool, scanStatus) {
 			n += m
 		}
 		if len(s.attrs) >= s.maxAttrs {
-			s.attrCut()
-			if isDeclaration(b[start:nameEnd]) {
-				s.lateDecl(start, nameEnd, acolon, i, i+n)
+			if s.attrPast(b, start, nameEnd, acolon, i, i+n) {
 				declares = true
 			}
 		} else {
@@ -3089,13 +3087,51 @@ func isDeclaration(name []byte) bool {
 	return bytes.HasPrefix(name, xmlnsPrefix) && (len(name) == 5 || name[5] == ':')
 }
 
+// attrPast counts an attribute past MaxAttrs, b[start:nameEnd] with its
+// value b[value:valueEnd], and keeps it if it is a namespace declaration,
+// which it reports. One call, not inlined, for all that attrsStrict does
+// with such an attribute: its loop stays as short as it was without them.
+//
+//go:noinline
+func (s *Scanner) attrPast(b []byte, start, nameEnd, colon, value, valueEnd int) bool {
+	s.attrCut()
+	if !isDeclaration(b[start:nameEnd]) {
+		return false
+	}
+	s.lateDecl(start, nameEnd, colon, value, valueEnd)
+	return true
+}
+
 // lateDecl keeps a namespace declaration past MaxAttrs, to be bound by
-// push. Not inlined: the loops over the attributes stay as short as they
+// push. The first of a tag, as the tag is read now, drops those kept
+// before it, of another tag or of this one read before all of it was in
+// the window: the tag's counts say which is the first (tagCounts.late),
+// so that a tag with none, which is every tag but a few, does nothing for
+// them. Not inlined: the loops over the attributes stay as short as they
 // were.
 //
 //go:noinline
 func (s *Scanner) lateDecl(name, nameEnd, colon, value, valueEnd int) {
+	t := s.tagNote()
+	if !t.late {
+		t.late = true
+		s.lateDecls = s.lateDecls[:0]
+	}
 	s.lateDecls = append(s.lateDecls, attr{int32(name), int32(nameEnd), int32(colon), int32(value), int32(valueEnd)})
+}
+
+// bindLate binds the namespace declarations past MaxAttrs of the tag push
+// opens: not given as attributes, but bound, as a declaration changes what
+// the names around it mean.
+func (s *Scanner) bindLate() {
+	for i := range s.lateDecls {
+		a := &s.lateDecls[i]
+		var prefix []byte
+		if aname := s.attrName(a); len(aname) > 5 {
+			prefix = aname[6:]
+		}
+		s.bindDecl(prefix, s.decodeValue(s.tag[a.value:a.valueEnd]))
+	}
 }
 
 // bindDecl binds prefix ("" for the default namespace) to uri, for a
@@ -3169,17 +3205,19 @@ func (s *Scanner) push(name []byte, colon int, declares bool) {
 		default:
 			continue // an ordinary attribute whose name starts with "xmlns"
 		}
-		s.bindDecl(prefix, s.attrValue(i))
-	}
-	for i := range s.lateDecls {
-		// Past MaxAttrs, not given as attributes, but bound: a
-		// declaration changes what the names around it mean.
-		a := &s.lateDecls[i]
-		var prefix []byte
-		if aname := s.attrName(a); len(aname) > 5 {
-			prefix = aname[6:]
+		// bindDecl, written out: a call here costs every declaration.
+		uri := s.attrValue(i)
+		s.declFlaws(prefix, uri)
+		if s.declare(prefix, uri) == SpaceUnknown && !uriRef(uri) {
+			// A namespace name the reader names (Options.Spaces) is a
+			// URI reference; another is looked at here.
+			s.Stats.Malformed[RuleNamespace]++
 		}
-		s.bindDecl(prefix, s.decodeValue(s.tag[a.value:a.valueEnd]))
+	}
+	if declares && s.tagc.live && s.tagc.late {
+		// A declaration past MaxAttrs: the loops over the attributes
+		// say that the tag declares, for it as for the others.
+		s.bindLate()
 	}
 	if int(e.bindMark) != len(s.binds) {
 		s.gen++
@@ -4027,6 +4065,13 @@ func (s *Scanner) reference(buf, raw []byte) ([]byte, int, bool) {
 // the caller is given. Interrupt is asked as Next asks it, the tokens
 // Skip reads counted with the constructs.
 func (s *Scanner) Skip() bool {
+	ask := s.interrupt != nil
+	if s.pendingEnd {
+		// An empty-element tag: all there is to read is its End, which
+		// Next gives without reading anything, so that nothing is
+		// counted and there is nothing to put back.
+		return (!ask || s.askNow()) && s.Next() != EOF
+	}
 	depth := s.Depth()
 	s.skipping = !s.recover && s.resolve == nil
 	s.inSkip = true
@@ -4045,7 +4090,7 @@ func (s *Scanner) Skip() bool {
 		s.skipping, s.inSkip = false, false
 	}()
 	for s.Depth() >= depth {
-		if !s.askNow() || s.Next() == EOF {
+		if ask && !s.askNow() || s.Next() == EOF {
 			return false
 		}
 	}
@@ -4055,7 +4100,9 @@ func (s *Scanner) Skip() bool {
 // askNow counts a token read by Skip or AppendText, which make tokens the
 // caller does not see, and every 1,024 constructs (with those Next passes
 // over) asks Options.Interrupt whether to stop. It reports false, the scan
-// ended, if it says so.
+// ended, if it says so. Skip and AppendText call it only where there is an
+// Interrupt to ask: the count is of no other use, and Reset, which sets
+// Interrupt, starts it again.
 func (s *Scanner) askNow() bool {
 	if s.skips++; s.skips&1023 == 0 && s.interrupt != nil {
 		if err := s.interrupt(); err != nil {
@@ -4070,8 +4117,9 @@ func (s *Scanner) askNow() bool {
 // and appends all character data inside it, at any depth, to dst.
 func (s *Scanner) AppendText(dst []byte) []byte {
 	depth := s.Depth()
+	ask := s.interrupt != nil
 	for s.Depth() >= depth {
-		if !s.askNow() {
+		if ask && !s.askNow() {
 			return dst
 		}
 		switch s.Next() {
