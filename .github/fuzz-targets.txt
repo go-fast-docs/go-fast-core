@@ -1,8 +1,10 @@
-# Fuzz targets the nightly workflow runs, one per line:
+# Fuzz targets that CI and the Nightly workflow run, one per line:
 #   <package> <target> [build tags]
-# Each runs for 20 minutes on the nights the run is due, going on from
-# what earlier runs found (.github/workflows/nightly.yml). A fuzz target
-# in the code that is not listed here is warned of there.
+# Each runs for 20 seconds on every pull request and push to main that
+# changes code (.github/workflows/ci.yml, which fails when a fuzz target
+# in the code is not listed here), and for 10 minutes on the days the
+# scheduled run is due (twice a week at most), going on from what earlier
+# runs found (.github/workflows/nightly.yml).
 . FuzzDocumentJSON
 . FuzzJSONMatchesEncodingJSON
 . FuzzPathOK
