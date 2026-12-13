@@ -113,3 +113,17 @@ entity/entities.txt
   Creative Commons Attribution 4.0 International License. Moved here from
   go-fast-html and go-fast-xml; entity/gen.go regenerates it from
   entities.json.
+
+--------------------------------------------------------------------------------
+
+langid/mslcid.txt and langid/tables.go
+  The table of language identifiers of [MS-LCID], "Windows Language Code
+  Identifier (LCID) Reference", section 2.2 (LCID Structure), protocol
+  revision 16.0 of 2024-04-23
+  (https://learn.microsoft.com/openspecs/windows_protocols/ms-lcid/),
+  (c) Microsoft Corporation. Microsoft's notice for its Open
+  Specifications documentation allows copies of it "in order to develop
+  implementations of the technologies that are described in this
+  documentation", and portions of it to be distributed in implementations
+  that use these technologies. langid/gen.go makes tables.go from
+  mslcid.txt.
