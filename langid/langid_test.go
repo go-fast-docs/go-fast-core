@@ -14,7 +14,7 @@ type row struct {
 	id   uint16
 	text string // the second column, as written
 	tag  string // the tag the row gives, "" for a row that gives none
-	held string // the name a reserved row is reserved for, "" without one
+	held bool   // the row gives its name before ", reserved"
 }
 
 // specification reads mslcid.txt again, apart from gen.go.
@@ -42,7 +42,8 @@ func specification(t testing.TB) []row {
 		case strings.Contains(col2, " ") && !strings.Contains(col2, ", "):
 			// A sentence: "Neither defined nor reserved".
 		case strings.HasSuffix(col2, ", reserved"):
-			r.held = strings.TrimSuffix(col2, ", reserved")
+			r.held = true
+			r.tag = strings.TrimSuffix(col2, ", reserved")
 		case strings.Contains(col2, " ") && strings.Count(col2, " ") > 1:
 			// A sentence with a comma in it.
 		case col2 == "reserved":
@@ -96,8 +97,8 @@ func TestTableIsTheSpecification(t *testing.T) {
 		}
 		seen[r.id] = true
 	}
-	if len(rows) != 482 || len(tags) != 413 || len(ids) != 413 || len(ends) != 413 {
-		t.Fatalf("%d rows, %d with a tag, %d identifiers, %d ends; want 482, 413, 413, 413", len(rows), len(tags), len(ids), len(ends))
+	if len(rows) != 482 || len(tags) != 454 || len(ids) != 454 || len(ends) != 454 {
+		t.Fatalf("%d rows, %d with a tag, %d identifiers, %d ends; want 482, 454, 454, 454", len(rows), len(tags), len(ids), len(ends))
 	}
 	if int(ends[len(ends)-1]) != len(tagText) {
 		t.Errorf("the tags end at %d of %d", ends[len(ends)-1], len(tagText))
@@ -134,10 +135,10 @@ func TestTableIsTheSpecification(t *testing.T) {
 			t.Errorf("Tag(%#04x) = %q, %v, want %q, %v", id, got, gotOK, want, ok)
 		}
 	}
-	// 130 primary languages have one language, with 64 identifiers
-	// each, 368 of them named; the other 45 named ones are under the
-	// five primary languages with more than one language.
-	if named != 413 || fallback != 130*64-368 || none != 65536-130*64-45 {
+	// 138 primary languages have one language, with 64 identifiers
+	// each, 401 of them named; the other 53 named ones are under the
+	// six primary languages with more than one language.
+	if named != 454 || fallback != 138*64-401 || none != 65536-138*64-53 {
 		t.Errorf("%d named, %d by primary language, %d without a tag", named, fallback, none)
 	}
 }
@@ -145,12 +146,12 @@ func TestTableIsTheSpecification(t *testing.T) {
 // tagText is the constant tags, which a test's own tags hides.
 const tagText = tags
 
-// The rows whose tag is not the second column as written are the two
-// the package's doc names.
+// The rows whose tag is not the second column as written, or as
+// written before ", reserved", are the two the package's doc names.
 func TestRowsNotAsWritten(t *testing.T) {
 	changed := map[uint16][2]string{}
 	for _, r := range specification(t) {
-		if r.tag != "" && r.tag != r.text {
+		if r.tag != "" && r.tag != strings.TrimSuffix(r.text, ", reserved") {
 			changed[r.id] = [2]string{r.text, r.tag}
 		}
 	}
@@ -163,54 +164,72 @@ func TestRowsNotAsWritten(t *testing.T) {
 	}
 }
 
-// The rows that give no tag: how many of each kind, and what the
-// primary language makes of them. A row reserved for a name reads as
-// that name's language or as nothing, but for 0x0C5F, which the
-// specification reserves for "tmz-MA" among the identifiers of tzm
-// (0x045F tzm-Arab-MA, 0x085F tzm-Latn-DZ, 0x105F tzm-Tfng-MA).
+// The rows the specification marks reserved and gives a name: each has
+// that name as its tag, as the row writes it. 0x0C5F is "tmz-MA" in the
+// specification, among the identifiers of tzm (0x045F tzm-Arab-MA,
+// 0x085F tzm-Latn-DZ, 0x105F tzm-Tfng-MA); it may be a slip for
+// "tzm-MA", and is given as written.
+func TestReservedRowsThatNameATag(t *testing.T) {
+	want := map[uint16]string{
+		0x003D: "yi", 0x0058: "mni", 0x0066: "bin", 0x0069: "ibb",
+		0x0071: "kr", 0x0076: "la", 0x0077: "so", 0x0079: "pap",
+		0x0093: "quc", 0x0458: "mni-IN", 0x0459: "sd-Deva-IN", 0x0466: "bin-NG",
+		0x0469: "ibb-NG", 0x0479: "pap-029", 0x0486: "qut-GT", 0x048D: "plt-MG",
+		0x048E: "zh-yue-HK", 0x048F: "tdd-Tale-CN", 0x0490: "khb-Talu-CN", 0x0493: "quc-CO",
+		0x0811: "ja-Ploc-JP", 0x082C: "az-Cyrl-AZ", 0x083F: "kk-Latn-KZ", 0x0843: "uz-Cyrl-UZ",
+		0x0850: "mn-Mong-CN", 0x0851: "bo-BT", 0x0C5F: "tmz-MA", 0x2409: "en-029",
+		0x3809: "en-ID", 0x4401: "ar-Ploc-SA", 0x4801: "ar-145", 0x5009: "en-BH",
+		0x5409: "en-EG", 0x5809: "en-JO", 0x580A: "es-419", 0x5C09: "en-KW",
+		0x6009: "en-TR", 0x6409: "en-YE", 0x783F: "kk-Cyrl", 0x7C3F: "kk-Latn",
+		0xE40C: "fr-015",
+	}
+	held := map[uint16]string{}
+	for _, r := range specification(t) {
+		if !r.held {
+			continue
+		}
+		held[r.id] = r.tag
+		if r.text != r.tag+", reserved" {
+			t.Errorf("%#04x: %q is not %q as written", r.id, r.tag, r.text)
+		}
+		if got, ok := Tag(uint32(r.id)); !ok || got != r.tag {
+			t.Errorf("Tag(%#04x) = %q, %v, want %q", r.id, got, ok, r.tag)
+		}
+	}
+	if len(want) != 41 || fmt.Sprint(held) != fmt.Sprint(want) {
+		t.Errorf("reserved rows that name a tag:\n got %v\nwant %v", held, want)
+	}
+}
+
+// The rows that give no tag: how many of each kind, and the six of
+// them that have the language of their primary language, as any
+// identifier the table does not name has.
 func TestRowsWithoutATag(t *testing.T) {
-	var held, bare, sentence int
+	var bare, sentence int
 	byPrimary := map[uint16]string{}
 	for _, r := range specification(t) {
 		if r.tag != "" {
 			continue
 		}
-		got, ok := Tag(uint32(r.id))
-		switch {
-		case r.held != "":
-			held++
-			lang, _, _ := strings.Cut(r.held, "-")
-			if ok && got != lang && r.id != 0x0C5F {
-				t.Errorf("%#04x, reserved for %q, is %q", r.id, r.held, got)
-			}
-		case r.text == "reserved":
+		if r.text == "reserved" {
 			bare++
-		default:
+		} else {
 			sentence++
 		}
-		if ok {
+		if got, ok := Tag(uint32(r.id)); ok {
 			byPrimary[r.id] = got
 		}
 	}
-	if held != 41 || bare != 2 || sentence != 26 {
-		t.Errorf("%d reserved for a name, %d reserved, %d sentences; want 41, 2, 26", held, bare, sentence)
+	if bare != 2 || sentence != 26 {
+		t.Errorf("%d reserved, %d sentences; want 2, 26", bare, sentence)
 	}
-	want := map[uint16]string{
-		// Reserved for a name of the same language.
-		0x003D: "yi", 0x0071: "kr", 0x0076: "la", 0x0077: "so",
-		0x0459: "sd", 0x0486: "qut", 0x0811: "ja", 0x082C: "az",
-		0x083F: "kk", 0x0843: "uz", 0x0850: "mn", 0x2409: "en",
-		0x3809: "en", 0x4401: "ar", 0x4801: "ar", 0x5009: "en",
-		0x5409: "en", 0x5809: "en", 0x580A: "es", 0x5C09: "en",
-		0x6009: "en", 0x6409: "en", 0x783F: "kk", 0x7C3F: "kk",
-		0xE40C: "fr",
-		// Reserved for "tmz-MA".
-		0x0C5F: "tzm",
-		// "Neither defined nor reserved".
-		0x0827: "lt", 0x2008: "el",
-	}
+	// All six are "Neither defined nor reserved". The four of one
+	// byte are under primary languages the table has in one reserved
+	// row each (0x048D plt-MG, 0x048E zh-yue-HK, 0x048F tdd-Tale-CN,
+	// 0x0490 khb-Talu-CN).
+	want := map[uint16]string{0x008D: "plt", 0x008E: "zh", 0x008F: "tdd", 0x0090: "khb", 0x0827: "lt", 0x2008: "el"}
 	if fmt.Sprint(byPrimary) != fmt.Sprint(want) {
-		t.Errorf("rows without a tag read by their primary language:\n got %v\nwant %v", byPrimary, want)
+		t.Errorf("rows without a tag read by their primary language: %v, want %v", byPrimary, want)
 	}
 }
 
@@ -334,23 +353,28 @@ func TestContract(t *testing.T) {
 		{0x0414, "nb-NO"}, {0x0814, "nn-NO"}, {0x041A, "hr-HR"}, {0x141A, "bs-Latn-BA"},
 		{0x040A, "es-ES"}, {0x0C0A, "es-ES"}, {0x0467, "ff-NG"},
 		{0x0501, "qps-ploc"}, {0x05FE, "qps-ploca"}, {0x09FF, "qps-plocm"},
+		// Named by a row the table marks reserved.
+		{0x2409, "en-029"}, {0x580A, "es-419"}, {0x082C, "az-Cyrl-AZ"}, {0x0843, "uz-Cyrl-UZ"},
+		{0x0850, "mn-Mong-CN"}, {0x0058, "mni"}, {0x048E, "zh-yue-HK"}, {0x0493, "quc-CO"},
+		{0x0851, "bo-BT"}, {0x0C5F, "tmz-MA"}, {0xE40C, "fr-015"},
 		// No language.
 		{0, ""}, {0x0400, ""}, {1024, ""}, {0x0800, ""}, {0x007F, ""},
 		// A locale without an identifier of its own ([MS-LCID] 2.2.1).
 		{0x0C00, ""}, {0x1000, ""}, {0x2000, ""}, {0x2400, ""}, {0x2800, ""},
 		{0x2C00, ""}, {0x3000, ""}, {0x3400, ""}, {0x3800, ""}, {0x3C00, ""},
 		{0x4000, ""}, {0x4400, ""}, {0x4800, ""}, {0x4C00, ""},
-		// Reserved, under no primary language the table names.
-		{0xEEEE, ""}, {0xF2EE, ""}, {0x0058, ""}, {0x048E, ""}, {0x0493, ""}, {0xFFFF, ""},
+		// Reserved without a name, or under no primary language the
+		// table names.
+		{0xEEEE, ""}, {0xF2EE, ""}, {0x007B, ""}, {0x0489, ""}, {0xFFFF, ""},
 		// Not named, under a primary language with one language.
-		{0x2409, "en"}, {0x7C09, "en"}, {0x580A, "es"}, {0x082C, "az"}, {0x4004, "zh"},
-		{0x0901, "qps"},
+		{0x400C, "fr"}, {0x7C09, "en"}, {0x6C0A, "es"}, {0x0C2C, "az"}, {0x4004, "zh"},
+		{0x0901, "qps"}, {0x0858, "mni"}, {0x0827, "lt"},
 		// Not named, under a primary language with more than one.
-		{0x3C14, ""}, {0x341A, ""}, {0x0C2E, ""}, {0x283B, ""}, {0x0851, ""},
+		{0x3C14, ""}, {0x341A, ""}, {0x0C2E, ""}, {0x283B, ""}, {0x1051, ""}, {0x145F, ""},
 		// The sort order is passed over.
 		{0x00010407, "de-DE"}, {0x0001040E, "hu-HU"}, {0x00010437, "ka-GE"},
 		{0x00020804, "zh-CN"}, {0x00030404, "zh-TW"}, {0x00040411, "ja-JP"},
-		{0x000F040C, "fr-FR"}, {0x0001E40C, "fr"},
+		{0x000F040C, "fr-FR"}, {0x0001E40C, "fr-015"}, {0x0001400C, "fr"},
 		{0x0001007F, ""}, {0x00010000, ""}, {0x00010400, ""},
 		// Over 20 bits.
 		{0x00100409, ""}, {0x0010040C, ""}, {0x80000409, ""}, {0xFFFFFFFF, ""},
@@ -363,14 +387,14 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// The identifiers of French: the sixteen of the table, 2060 (fr-BE),
+// The identifiers of French: the seventeen of the table, 2060 (fr-BE),
 // 5132 (fr-LU) and 6156 (fr-MC) among them, and "fr" for every other.
 func TestFrench(t *testing.T) {
 	want := map[uint32]string{
 		0x000C: "fr", 1036: "fr-FR", 2060: "fr-BE", 3084: "fr-CA", 4108: "fr-CH",
 		5132: "fr-LU", 6156: "fr-MC", 0x1C0C: "fr-029", 0x200C: "fr-RE", 0x240C: "fr-CD",
 		0x280C: "fr-SN", 0x2C0C: "fr-CM", 0x300C: "fr-CI", 0x340C: "fr-ML", 0x380C: "fr-MA",
-		0x3C0C: "fr-HT",
+		0x3C0C: "fr-HT", 0xE40C: "fr-015",
 	}
 	named := 0
 	for id := uint32(0x0C); id <= 0xFFFF; id += 0x400 {
@@ -384,8 +408,8 @@ func TestFrench(t *testing.T) {
 			t.Errorf("Tag(%#04x) = %q, %v, want fr", id, tag, ok)
 		}
 	}
-	if named != 16 {
-		t.Errorf("%d identifiers of French named, want 16", named)
+	if named != 17 {
+		t.Errorf("%d identifiers of French named, want 17", named)
 	}
 	for i, id := range ids {
 		tag := tagAt(i)
@@ -433,6 +457,25 @@ func TestAgreesWithTheLibraries(t *testing.T) {
 		// sort order. go-fast-rtf gave "es-ES".
 		0x040A: "es-ES",
 	}
+	// The identifiers of this table go-fast-msbin's did not have: the
+	// pseudo-locales, which the specification's table gives tags, and
+	// the 41 rows it marks reserved and names, which go-fast-msbin left
+	// out and this table has by their names (keep what the file
+	// states: a file with such an identifier states that locale).
+	msbinLacked := map[uint16]string{
+		0x0501: "qps-ploc", 0x05FE: "qps-ploca", 0x09FF: "qps-plocm",
+		0x003D: "yi", 0x0058: "mni", 0x0066: "bin", 0x0069: "ibb",
+		0x0071: "kr", 0x0076: "la", 0x0077: "so", 0x0079: "pap",
+		0x0093: "quc", 0x0458: "mni-IN", 0x0459: "sd-Deva-IN", 0x0466: "bin-NG",
+		0x0469: "ibb-NG", 0x0479: "pap-029", 0x0486: "qut-GT", 0x048D: "plt-MG",
+		0x048E: "zh-yue-HK", 0x048F: "tdd-Tale-CN", 0x0490: "khb-Talu-CN", 0x0493: "quc-CO",
+		0x0811: "ja-Ploc-JP", 0x082C: "az-Cyrl-AZ", 0x083F: "kk-Latn-KZ", 0x0843: "uz-Cyrl-UZ",
+		0x0850: "mn-Mong-CN", 0x0851: "bo-BT", 0x0C5F: "tmz-MA", 0x2409: "en-029",
+		0x3809: "en-ID", 0x4401: "ar-Ploc-SA", 0x4801: "ar-145", 0x5009: "en-BH",
+		0x5409: "en-EG", 0x5809: "en-JO", 0x580A: "es-419", 0x5C09: "en-KW",
+		0x6009: "en-TR", 0x6409: "en-YE", 0x783F: "kk-Cyrl", 0x7C3F: "kk-Latn",
+		0xE40C: "fr-015",
+	}
 	rtfDisagrees := map[int32]string{} // none
 
 	for id, theirs := range msbinTable {
@@ -456,23 +499,21 @@ func TestAgreesWithTheLibraries(t *testing.T) {
 		}
 	}
 
-	// The identifiers of this table a library's table did not have.
-	var msbinLacks []string
+	lacked := map[uint16]string{}
 	rtfLacks := 0
 	for i, id := range ids {
 		if _, has := msbinTable[id]; !has {
-			msbinLacks = append(msbinLacks, fmt.Sprintf("%#04x %s", id, tagAt(i)))
+			lacked[id] = tagAt(i)
 		}
 		if _, has := rtfTable[int32(id)]; !has {
 			rtfLacks++
 		}
 	}
-	// The pseudo-locales, which the specification's table gives tags.
-	if got, want := strings.Join(msbinLacks, ", "), "0x0501 qps-ploc, 0x05fe qps-ploca, 0x09ff qps-plocm"; got != want {
-		t.Errorf("go-fast-msbin's table lacks %s; want %s", got, want)
+	if len(msbinLacked) != 44 || fmt.Sprint(lacked) != fmt.Sprint(msbinLacked) {
+		t.Errorf("go-fast-msbin's table lacks\n     %v\nwant %v", lacked, msbinLacked)
 	}
-	if rtfLacks != 413-48 {
-		t.Errorf("go-fast-rtf's table lacks %d identifiers, want %d", rtfLacks, 413-48)
+	if rtfLacks != 454-48 {
+		t.Errorf("go-fast-rtf's table lacks %d identifiers, want %d", rtfLacks, 454-48)
 	}
 
 	// Every identifier of 16 bits, through the libraries' functions.
@@ -511,16 +552,18 @@ func TestAgreesWithTheLibraries(t *testing.T) {
 		_, listed = rtfDisagrees[int32(id)]
 		count(&rtf, rtfLangTag(int32(id)), inRTF, listed)
 	}
-	// By primary language: the 7,952 identifiers read so (130 primary
-	// languages of 64 identifiers, less the 368 named), less the 48 of
+	// By primary language: the 8,431 identifiers read so (138 primary
+	// languages of 64 identifiers, less the 401 named), less the 47 of
 	// French, which both libraries gave "fr" already. Named: for
-	// go-fast-rtf the 365 its table lacks, less 0x000C, which was "fr"
-	// by its rule for French and is "fr" in the table, 12 of them
-	// French ("fr" before, "fr-BE" and the like now).
-	if want := (kinds{listed: 1, named: 3, namedFrench: 0, primary: 7904}); msbin != want {
+	// go-fast-msbin the 44 its table lacks, 0xE40C among them, which
+	// was "fr" and is "fr-015"; for go-fast-rtf the 406 its table
+	// lacks, less 0x000C, which was "fr" by its rule for French and is
+	// "fr" in the table, 13 of them French ("fr" before, "fr-BE" and
+	// the like now).
+	if want := (kinds{listed: 1, named: 43, namedFrench: 1, primary: 8384}); msbin != want {
 		t.Errorf("go-fast-msbin: %+v, want %+v", msbin, want)
 	}
-	if want := (kinds{listed: 0, named: 352, namedFrench: 12, primary: 7904}); rtf != want {
+	if want := (kinds{listed: 0, named: 392, namedFrench: 13, primary: 8384}); rtf != want {
 		t.Errorf("go-fast-rtf: %+v, want %+v", rtf, want)
 	}
 
@@ -562,7 +605,7 @@ func TestTagAllocatesNothing(t *testing.T) {
 // mostly, some read by their primary language and some without a tag.
 var benchIDs = [...]uint32{
 	0x0409, 0x040C, 0x0809, 0x0407, 0x080C, 0x140C, 0x0C0A, 0x0411,
-	0x0804, 0x0419, 0x7C92, 0x0001, 0x0400, 0x0000, 0x2409, 0xE40C,
+	0x0804, 0x0419, 0x7C92, 0x2409, 0x0400, 0x0000, 0x7C09, 0x400C,
 }
 
 func BenchmarkTag(b *testing.B) {
@@ -618,7 +661,7 @@ func TestPrimaryLanguagesWithSeveral(t *testing.T) {
 		}
 	}
 	sort.Strings(several)
-	want := "0x14 nb nn no; 0x1a bs hr sr; 0x2e dsb hsb; 0x3b se sma smj smn sms; 0x51 bo dz"
+	want := "0x14 nb nn no; 0x1a bs hr sr; 0x2e dsb hsb; 0x3b se sma smj smn sms; 0x51 bo dz; 0x5f tmz tzm"
 	if got := strings.Join(several, "; "); got != want {
 		t.Errorf("primary languages with more than one language: %s; want %s", got, want)
 	}

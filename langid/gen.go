@@ -4,11 +4,11 @@
 // identifiers of [MS-LCID] 2.2 as the specification has it. Usage:
 // go run gen.go mslcid.txt tables.go
 //
-// A row gives a tag when its second column is a locale name: not when
-// the column says "reserved" (alone or after a name) or is a sentence.
-// Of two names in one row the first is taken, and a name is cut at its
-// underscore, which begins the name of a sort order ("es-ES_tradnl").
-// The package's doc says why.
+// A row gives a tag when its second column is a locale name, alone or
+// before ", reserved": not when the column is "reserved" alone or a
+// sentence. Of two names in one row the first is taken, and a name is
+// cut at its underscore, which begins the name of a sort order
+// ("es-ES_tradnl"). The package's doc says why.
 package main
 
 import (
@@ -53,6 +53,7 @@ func main() {
 			panic("identifier twice: " + line)
 		}
 		tags[id] = ""
+		col2 = strings.TrimSuffix(col2, ", reserved")
 		if strings.Contains(strings.ToLower(col2), "reserved") ||
 			strings.HasPrefix(col2, "Locale without assigned LCID") ||
 			strings.HasPrefix(col2, "Unassigned LCID locale") {
