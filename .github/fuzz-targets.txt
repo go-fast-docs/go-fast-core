@@ -10,6 +10,7 @@
 . FuzzPathOK
 . FuzzPathEscape
 ./clean FuzzAppendAsByRunes
+./clean FuzzBounded
 ./numfmt FuzzNumFmt
 ./numfmt FuzzWhole
 ./numfmt FuzzCache
