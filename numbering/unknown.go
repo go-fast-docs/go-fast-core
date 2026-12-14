@@ -81,6 +81,31 @@ func (u *UnknownFormats) Add(format string, n int) {
 	u.other += n
 }
 
+// AddAll adds to u what other counts, for a library that counts each
+// part of a document in a counter of its own (a slide, read by a worker)
+// and joins them for the document's one warning. It is Add for each
+// format other names, in other's order, and other's numbers in any
+// further format are added to those of u: so the formats u names stay
+// first, in their order, those other names follow in theirs while u has
+// room for them (MaxNamedFormats in all), and the numbers of the rest
+// are counted together. A format keeps its place whatever its count,
+// zero and below included, as with Add. other is not changed; a nil
+// other, one with nothing counted, and u itself add nothing.
+//
+// Joined in the order of the document, the parts give the same counts
+// and the same Message however many workers read them. What is named can
+// differ from one counter that counted the whole document: a format a
+// part counted among its further ones stays among the further ones.
+func (u *UnknownFormats) AddAll(other *UnknownFormats) {
+	if other == nil || other == u {
+		return
+	}
+	for _, f := range other.named {
+		u.Add(f.format, f.n)
+	}
+	u.other += other.other
+}
+
 // Count returns how many numbers Message counts: 0 says no warning is to
 // be raised.
 func (u *UnknownFormats) Count() int {
