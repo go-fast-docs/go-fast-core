@@ -37,11 +37,16 @@ import (
 
 // Mode says how the white space of a piece of text is read: space, tab,
 // and the line ends (line feed, carriage return, form feed, line
-// tabulation, next line, line and paragraph separators). A no-break
+// tabulation, line and paragraph separators). A no-break
 // space, and the other spaces unicode.IsSpace knows beyond these, are
 // text in every mode: never collapsed or held back. They are
 // white space only at the ends of a block and of a span with no display
 // reason, which are trimmed of them.
+//
+// U+0085 is not white space and not a line end in any mode: like every
+// code point from U+0080 to U+009F it is read as the windows-1252
+// character of its value, here the horizontal ellipsis (see package
+// clean), which is text, at the ends of a block as inside it.
 type Mode uint8
 
 const (
@@ -70,6 +75,11 @@ type Builder struct {
 	// Removed counts the control characters removed, over the builder's
 	// life: Reset keeps it.
 	Removed int
+	// Mapped counts the code points from U+0080 to U+009F read as the
+	// windows-1252 character of that value, and Replaced those
+	// windows-1252 leaves undefined, written as U+FFFD (clean.Counts),
+	// over the builder's life: Reset keeps them.
+	Mapped, Replaced int
 	// KeepIndent keeps white space at the start of the block, as code
 	// keeps its indentation; KeepTrailing keeps it at the end. Without
 	// them, both ends are trimmed.
@@ -544,15 +554,16 @@ func (b *Builder) AppendRune(c rune, m Mode) {
 //
 // The caller guarantees that t is text clean.Append with b.Flags gives
 // back unchanged: valid UTF-8; no control character but line feed and
-// tab (no carriage return, form feed, line tabulation or next line,
-// U+0085); no line or paragraph separator (U+2028, U+2029); and, with
-// clean.Ligatures in b.Flags, no ligature (U+FB00 to U+FB06). Text that
-// breaks this is written as it is, and the block breaks the conventions;
-// built with the tag blocktextcheck, AppendClean checks t and panics. No
-// control character is removed, so Removed is not changed.
+// tab (no carriage return, form feed or line tabulation, and no code
+// point from U+0080 to U+009F); no line or paragraph separator (U+2028,
+// U+2029); and, with clean.Ligatures in b.Flags, no ligature (U+FB00 to
+// U+FB06). Text that breaks this is written as it is, and the block
+// breaks the conventions; built with the tag blocktextcheck, AppendClean
+// checks t and panics. No character is removed or read as another, so
+// Removed, Mapped and Replaced are not changed.
 func (b *Builder) AppendClean(t []byte) {
 	if checkClean {
-		if out, _ := clean.Append(nil, t, b.Flags); !bytes.Equal(out, t) {
+		if out, _ := clean.AppendCounts(nil, t, b.Flags); !bytes.Equal(out, t) {
 			panic("blocktext: AppendClean: text that is not clean: " + string(t))
 		}
 	}
@@ -591,8 +602,10 @@ func (b *Builder) AppendString(t string, m Mode) {
 
 // Append adds text in mode m. It is cleaned as it is added, by
 // clean.Append with b.Flags: valid UTF-8 (a byte that is no character is
-// U+FFFD), no control characters but line feed and tab, and with
-// clean.Ligatures the ligatures as letters. White space, the line ends
+// U+FFFD), no control characters but line feed and tab (a code point
+// from U+0080 to U+009F is read as its windows-1252 character, or
+// written as U+FFFD where it has none), and with clean.Ligatures the
+// ligatures as letters. White space, the line ends
 // among it, is read as m says (see Mode), and held back until text
 // follows it. t is only read.
 //
@@ -610,9 +623,9 @@ func (b *Builder) Append(t []byte, m Mode) {
 			b.appendClean(t)
 			return
 		}
-		var removed int
-		b.scratch, removed = cleanAppend(b.scratch[:0], t, b.Flags)
-		b.Removed += removed
+		var n clean.Counts
+		b.scratch, n = cleanAppend(b.scratch[:0], t, b.Flags)
+		b.count(n)
 		b.appendClean(b.scratch)
 		return
 	}
@@ -658,14 +671,15 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 				before := len(b.buf)
 				b.write()
 				written := len(b.buf)
-				var removed int
-				b.buf, removed = cleanAppend(b.buf, t[i:j], b.Flags)
-				if removed > 0 && bytes.IndexByte(t[i:j], ' ') >= 0 {
+				var n clean.Counts
+				b.buf, n = cleanAppend(b.buf, t[i:j], b.Flags)
+				if n.Removed > 0 && bytes.IndexByte(t[i:j], ' ') >= 0 {
 					// A character removed (a control character) may
 					// leave a space beside another, or at the start:
 					// this run is read again a word at a time, as the
 					// spaces around it depend on what is left of each
-					// word. Each byte is cleaned twice at most.
+					// word. Each byte is cleaned twice at most, and
+					// counted once: by appendWord, not here.
 					b.pend = append(b.pend[:0], b.buf[before:written]...)
 					b.buf = b.buf[:before]
 					// Not bytes.Split: it would keep slices of t on the
@@ -690,7 +704,7 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 					i = j
 					continue
 				}
-				b.Removed += removed
+				b.count(n)
 				if len(b.buf) == written && written > before {
 					// Nothing was left of the run (control characters):
 					// the white space before it is held again.
@@ -702,8 +716,8 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 			continue
 		}
 		if n > 1 || c == '\v' {
-			// Next line, line and paragraph separators, line tabulation:
-			// line ends, as clean reads them.
+			// Line and paragraph separators, line tabulation: line
+			// ends, as clean reads them.
 			i += n
 			c = '\n'
 		} else {
@@ -733,19 +747,26 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 	}
 }
 
-// cleanAppend is clean.Append, counting what it is given when a test
-// asks (TestAppendLinear). It is a function, not a variable holding
-// clean.Append: a call through a variable makes t escape to the heap,
-// in Append and in every caller's buffer (TestAppendNoEscape).
-func cleanAppend(dst, t []byte, f clean.Flags) ([]byte, int) {
+// cleanAppend is clean.AppendCounts, counting what it is given when a
+// test asks (TestAppendLinear). It is a function, not a variable holding
+// clean.AppendCounts: a call through a variable makes t escape to the
+// heap, in Append and in every caller's buffer (TestAppendNoEscape).
+func cleanAppend(dst, t []byte, f clean.Flags) ([]byte, clean.Counts) {
 	if cleanCounted != nil {
 		*cleanCounted += len(t)
 	}
-	return clean.Append(dst, t, f)
+	return clean.AppendCounts(dst, t, f)
+}
+
+// count adds what cleaning counted to the builder's counts.
+func (b *Builder) count(n clean.Counts) {
+	b.Removed += n.Removed
+	b.Mapped += n.Mapped
+	b.Replaced += n.Replaced
 }
 
 // cleanCounted, when set by a test, counts the bytes given to
-// clean.Append.
+// clean.AppendCounts.
 var cleanCounted *int
 
 // appendWord writes a word that is not plain ASCII, cleaned: after the
@@ -755,9 +776,9 @@ func (b *Builder) appendWord(w []byte) {
 	before := len(b.buf)
 	b.write()
 	written := len(b.buf)
-	var removed int
-	b.buf, removed = cleanAppend(b.buf, w, b.Flags)
-	b.Removed += removed
+	var n clean.Counts
+	b.buf, n = cleanAppend(b.buf, w, b.Flags)
+	b.count(n)
 	if len(b.buf) == written && written > before {
 		b.pend = append(b.pend[:0], b.buf[before:written]...)
 		b.buf = b.buf[:before]
@@ -774,20 +795,16 @@ var isPlain = func() (t [256]bool) {
 }()
 
 // isSpace marks the bytes that start white space: space, tab, line feed,
-// carriage return, form feed and line tabulation, and the first bytes of
-// next line (U+0085) and of the line and paragraph separators (U+2028,
-// U+2029), which spaceLen checks further.
-var isSpace = [256]bool{' ': true, '\t': true, '\n': true, '\r': true, '\f': true, '\v': true, 0xC2: true, 0xE2: true}
+// carriage return, form feed and line tabulation, and the first byte of
+// the line and paragraph separators (U+2028, U+2029), which spaceLen
+// checks further. U+0085 is not among it: it is read as the horizontal
+// ellipsis (see Mode).
+var isSpace = [256]bool{' ': true, '\t': true, '\n': true, '\r': true, '\f': true, '\v': true, 0xE2: true}
 
 // spaceLen returns the length of the white space at t[i], whose byte
 // isSpace marks: 0 if it starts none.
 func spaceLen(t []byte, i int) int {
 	switch c := t[i]; {
-	case c == 0xC2:
-		if i+1 < len(t) && t[i+1] == 0x85 {
-			return 2
-		}
-		return 0
 	case c == 0xE2:
 		if i+2 < len(t) && t[i+1] == 0x80 && (t[i+2] == 0xA8 || t[i+2] == 0xA9) {
 			return 3

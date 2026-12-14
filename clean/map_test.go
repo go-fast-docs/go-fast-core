@@ -6,9 +6,10 @@ import (
 )
 
 // mapPieces are the kinds of input a Map steps over: printable ASCII, line
-// breaks of each kind, control characters, C1 controls, a ligature, an
-// invalid byte, characters of two, three and four bytes.
-var mapPieces = []string{"a", "Zé ", "\n", "\r\n", "\r", "\t", "\v", "\x00", "\x7f", "\u0085", "\u0081", " ",
+// breaks of each kind, control characters, code points from U+0080 to
+// U+009F (read as a character of three bytes, of two, or as U+FFFD), a
+// ligature, an invalid byte, characters of two, three and four bytes.
+var mapPieces = []string{"a", "Zé ", "\n", "\r\n", "\r", "\t", "\v", "\u2028", "\x00", "\x7f", "\u0085", "\u0081", "\u0080", "\u0083", "\u0092\u0093", " ",
 	"ﬁ", "ﬃ", "\xff", "\xc3", "日本", "😀", " ", "  "}
 
 // For every offset of the output, the input before Source(k) and the

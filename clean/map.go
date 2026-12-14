@@ -3,6 +3,7 @@ package clean
 import (
 	"bytes"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
@@ -28,21 +29,30 @@ type Map struct {
 
 // StringMap is String, and a Map from offsets in s back to offsets in b.
 func StringMap(b []byte, flags Flags) (s string, removed int, m *Map) {
-	s, removed = String(b, flags)
+	s, n, m := StringMapCounts(b, flags)
+	return s, n.Removed, m
+}
+
+// StringMapCounts is StringCounts, and a Map from offsets in s back to
+// offsets in b.
+func StringMapCounts(b []byte, flags Flags) (s string, n Counts, m *Map) {
+	s, n = StringCounts(b, flags)
 	m = &Map{src: b, flags: flags, n: len(s)}
 	if flags&Trim != 0 {
 		// What Trim took off the start, as the untrimmed text has it.
 		out, _ := Append(nil, b, flags)
 		m.lead = len(out) - len(bytes.TrimLeftFunc(out, unicode.IsSpace))
 	}
-	return s, removed, m
+	return s, n, m
 }
 
 // Source returns the offset in the input of the character that gave the
 // byte at offset k of the output: where the text from k on came from. An
 // offset at or past the end of the output gives the end of the input.
 // Characters that give nothing (removed control characters) before that
-// character are passed over.
+// character are passed over. A character that gives more bytes than it
+// took (U+0080, two bytes, read as the euro sign, three; a ligature
+// written as its letters) is the source of each of them.
 func (m *Map) Source(k int) int {
 	if m == nil {
 		return k
@@ -88,11 +98,14 @@ func step(b []byte, i int, flags Flags) (in, out int) {
 	switch {
 	case n == 0:
 		return 1, len("�")
-	case n == 2 && c == 0xC2 && b[i+1] == 0x85,
-		n == 3 && c == 0xE2 && b[i+1] == 0x80 && (b[i+2] == 0xA8 || b[i+2] == 0xA9):
+	case n == 3 && c == 0xE2 && b[i+1] == 0x80 && (b[i+2] == 0xA8 || b[i+2] == 0xA9):
 		return n, 1
 	case n == 2 && c == 0xC2 && b[i+1] < 0xA0:
-		return n, 0
+		// U+0080 to U+009F: the windows-1252 character, or U+FFFD.
+		if r, ok := charset.C1(rune(b[i+1])); ok {
+			return n, utf8.RuneLen(r)
+		}
+		return n, len("\uFFFD")
 	case n == 3 && flags&Ligatures != 0 && c == 0xEF && b[i+1] == 0xAC && b[i+2] <= 0x86:
 		return n, len(ligature(b[i+2]))
 	}

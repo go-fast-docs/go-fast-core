@@ -38,3 +38,44 @@ func TestLimitMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestControlCharactersRemovedMessage(t *testing.T) {
+	for _, c := range []struct {
+		n     int
+		where string
+		want  string
+	}{
+		{0, "", ""},
+		{-1, "", ""},
+		{1, "", "1 control character with no meaning as text was removed from the text"},
+		{5, "", "5 control characters with no meaning as text were removed from the text"},
+		{1, "the message", "1 control character with no meaning as text was removed from the message"},
+		{12, "the document properties", "12 control characters with no meaning as text were removed from the document properties"},
+	} {
+		if got := ControlCharactersRemovedMessage(c.n, c.where); got != c.want {
+			t.Errorf("%d, %q: %q, want %q", c.n, c.where, got, c.want)
+		}
+	}
+}
+
+func TestC1ReadAsWindows1252Message(t *testing.T) {
+	for _, c := range []struct {
+		mapped, replaced int
+		where            string
+		want             string
+	}{
+		{0, 0, "", ""},
+		{-1, 0, "", ""},
+		{1, 0, "", "1 character in the range U+0080 to U+009F in the text was read as the windows-1252 character it stands for (U+0080, for example, as the euro sign)"},
+		{12, 0, "", "12 characters in the range U+0080 to U+009F in the text were read as the windows-1252 characters they stand for (U+0080, for example, as the euro sign)"},
+		{12, 2, "", "12 characters in the range U+0080 to U+009F in the text were read as the windows-1252 characters they stand for (U+0080, for example, as the euro sign); 2 more with no windows-1252 character were replaced by U+FFFD"},
+		{1, 1, "", "1 character in the range U+0080 to U+009F in the text was read as the windows-1252 character it stands for (U+0080, for example, as the euro sign); 1 more with no windows-1252 character was replaced by U+FFFD"},
+		{0, 1, "", "1 character in the range U+0080 to U+009F in the text has no windows-1252 character and was replaced by U+FFFD"},
+		{0, 19, "the document properties", "19 characters in the range U+0080 to U+009F in the document properties have no windows-1252 character and were replaced by U+FFFD"},
+		{3, 0, "the document properties", "3 characters in the range U+0080 to U+009F in the document properties were read as the windows-1252 characters they stand for (U+0080, for example, as the euro sign)"},
+	} {
+		if got := C1ReadAsWindows1252Message(c.mapped, c.replaced, c.where); got != c.want {
+			t.Errorf("%d, %d, %q: %q, want %q", c.mapped, c.replaced, c.where, got, c.want)
+		}
+	}
+}

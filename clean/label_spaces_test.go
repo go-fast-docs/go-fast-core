@@ -19,7 +19,9 @@ func TestLabelKeepsStatedWhiteSpace(t *testing.T) {
 		{"é\tB", "é B"},
 		{"x\r\ny", "x y"},
 		{"  Zoë  Martin  ", "Zoë  Martin"},
-		{"we\x01ird\u0085line", "weird line"},
+		{"we\x01ird\u2028line", "weird line"},
+		// U+0085 is no line end: the windows-1252 ellipsis, as in text.
+		{"we\x01ird\u0085line", "weird\u2026line"},
 	} {
 		if got := Label(c.in); got != c.want {
 			t.Errorf("Label(%q) = %q, want %q", c.in, got, c.want)

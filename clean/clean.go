@@ -10,7 +10,20 @@
 // Content is kept where it can be: what is changed is how it is written.
 // Line and page separators become line feeds, ligatures become their
 // letters. The only thing removed is control characters that have no
-// meaning as text, and they are counted so the caller can report it.
+// meaning as text (the C0 controls but line feed and tab, and U+007F),
+// and they are counted so the caller can report it.
+//
+// A code point from U+0080 to U+009F is not removed. In real files it is
+// a windows-1252 character written by mistake, as a numeric character
+// reference ("&#128;" for the euro sign, "&#146;" for an apostrophe) or
+// as the code point itself: it is read as the windows-1252 character of
+// that value, by the table of the WHATWG Encoding standard that the HTML
+// standard uses for numeric character references (charset.C1). The five
+// values windows-1252 leaves undefined (U+0081, U+008D, U+008F, U+0090,
+// U+009D) are written as U+FFFD, so that the place shows. Both are
+// counted (Counts), for the caller to report with
+// gofastcore.WarnTextC1ReadAsWindows1252. U+0085 is among them: the
+// horizontal ellipsis, not a line end.
 package clean
 
 import (
@@ -18,6 +31,7 @@ import (
 	"encoding/binary"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core/charset"
 )
@@ -38,21 +52,52 @@ const (
 	Verbatim Flags = 0
 )
 
+// Counts is what cleaning did to text that a reader reports: nothing
+// else it does loses or replaces a character of the file.
+type Counts struct {
+	// Removed is the number of control characters removed: the C0
+	// controls but line feed, tab and those read as line ends, and
+	// U+007F. Reported with gofastcore.WarnTextControlCharactersRemoved.
+	Removed int
+	// Mapped is the number of code points from U+0080 to U+009F read as
+	// the windows-1252 character of that value, and Replaced the number
+	// of those windows-1252 leaves undefined, written as U+FFFD. Both
+	// are reported with gofastcore.WarnTextC1ReadAsWindows1252.
+	Mapped, Replaced int
+}
+
+// Add adds d to c.
+func (c *Counts) Add(d Counts) {
+	c.Removed += d.Removed
+	c.Mapped += d.Mapped
+	c.Replaced += d.Replaced
+}
+
 // String returns b as a string that obeys the conventions selected by
-// flags, and the number of control characters it had to remove.
+// flags, and the number of control characters it had to remove. The code
+// points from U+0080 to U+009F it read as windows-1252 characters or
+// replaced are not in that number: StringCounts gives them.
 func String(b []byte, flags Flags) (s string, removed int) {
+	s, n := StringCounts(b, flags)
+	return s, n.Removed
+}
+
+// StringCounts is String with all it counts: the control characters
+// removed, and the code points from U+0080 to U+009F read as
+// windows-1252 characters or replaced by U+FFFD.
+func StringCounts(b []byte, flags Flags) (s string, n Counts) {
 	// The usual case needs no work: printable ASCII with nothing to trim.
 	if Plain(b) {
 		if flags&Trim != 0 {
-			return string(trimASCII(b)), 0
+			return string(trimASCII(b)), n
 		}
-		return string(b), 0
+		return string(b), n
 	}
-	out, removed := Append(make([]byte, 0, len(b)), b, flags)
+	out, n := AppendCounts(make([]byte, 0, len(b)), b, flags)
 	if flags&Trim != 0 {
-		return string(bytes.TrimFunc(out, unicode.IsSpace)), removed
+		return string(bytes.TrimFunc(out, unicode.IsSpace)), n
 	}
-	return string(out), removed
+	return string(out), n
 }
 
 // Plain reports whether b is printable ASCII, with line feeds and tabs:
@@ -74,9 +119,21 @@ func Plain(b []byte) bool {
 // Append appends b to dst in the form the conventions ask for, and returns
 // the extended slice and the number of control characters it removed. It
 // does not trim: a caller that builds a paragraph out of pieces trims the
-// whole once, and the offsets of the pieces stay true until then.
+// whole once, and the offsets of the pieces stay true until then. The
+// code points from U+0080 to U+009F it read as windows-1252 characters or
+// replaced are not in that number: AppendCounts gives them.
 func Append(dst, b []byte, flags Flags) ([]byte, int) {
-	removed := 0
+	dst, n := AppendCounts(dst, b, flags)
+	return dst, n.Removed
+}
+
+// AppendCounts is Append with all it counts: the control characters
+// removed, and the code points from U+0080 to U+009F read as
+// windows-1252 characters or replaced by U+FFFD. What it writes for one
+// of those may be a byte longer than what it read (U+0080, two bytes, is
+// the euro sign, three).
+func AppendCounts(dst, b []byte, flags Flags) ([]byte, Counts) {
+	var removed, mapped, replaced int
 	for i := 0; i < len(b); {
 		// Most text needs nothing done: printable ASCII (found eight bytes
 		// at a time), and the characters beyond it that the conventions
@@ -114,8 +171,8 @@ func Append(dst, b []byte, flags Flags) ([]byte, int) {
 		// further, by their bytes; the rest are copied as they are.
 		if c >= 0xC3 && c <= 0xDF && i+1 < len(b) && b[i+1]&0xC0 == 0x80 {
 			// Two bytes that need nothing done (not U+0080 to U+00BF,
-			// where the C1 controls and U+0085 are): the usual case
-			// beyond ASCII, copied without a call.
+			// where the code points read as windows-1252 are): the
+			// usual case beyond ASCII, copied without a call.
 			dst = append(dst, c, b[i+1])
 			i += 2
 			continue
@@ -126,11 +183,19 @@ func Append(dst, b []byte, flags Flags) ([]byte, int) {
 			dst = append(dst, "\uFFFD"...) // an invalid byte
 			i++
 			continue
-		case n == 2 && c == 0xC2 && b[i+1] == 0x85,
-			n == 3 && c == 0xE2 && b[i+1] == 0x80 && (b[i+2] == 0xA8 || b[i+2] == 0xA9):
-			dst = append(dst, '\n') // next line, line separator, paragraph separator
+		case n == 3 && c == 0xE2 && b[i+1] == 0x80 && (b[i+2] == 0xA8 || b[i+2] == 0xA9):
+			dst = append(dst, '\n') // line separator, paragraph separator
 		case n == 2 && c == 0xC2 && b[i+1] < 0xA0:
-			removed++ // a C1 control character, U+0080 to U+009F
+			// U+0080 to U+009F (the second byte is the code point): the
+			// windows-1252 character of that value, or U+FFFD where
+			// windows-1252 has none.
+			if r, ok := charset.C1(rune(b[i+1])); ok {
+				dst = utf8.AppendRune(dst, r)
+				mapped++
+			} else {
+				dst = append(dst, "\uFFFD"...)
+				replaced++
+			}
 		case n == 3 && flags&Ligatures != 0 && c == 0xEF && b[i+1] == 0xAC && b[i+2] <= 0x86:
 			// U+FB00 to U+FB06: the letters, by the series' rule.
 			dst = append(dst, ligature(b[i+2])...)
@@ -139,7 +204,7 @@ func Append(dst, b []byte, flags Flags) ([]byte, int) {
 		}
 		i += n
 	}
-	return dst, removed
+	return dst, Counts{Removed: removed, Mapped: mapped, Replaced: replaced}
 }
 
 // MaxLabel bounds a label. Names and messages are short, but a title
@@ -149,9 +214,8 @@ const MaxLabel = 4 << 10
 
 // kept returns the length of the text b begins with that Append keeps
 // as it is: printable ASCII, and valid characters of two and three bytes
-// but those Append changes (U+0080 to U+009F and U+0085, the line and
-// paragraph separators U+2028 and U+2029, and with Ligatures U+FB00 to
-// U+FB06). Characters of four bytes, rarer, are left to Append's
+// but those Append changes (U+0080 to U+009F, the line and paragraph
+// separators U+2028 and U+2029, and with Ligatures U+FB00 to U+FB06). Characters of four bytes, rarer, are left to Append's
 // general way.
 func kept(b []byte, flags Flags) int {
 	i := 0

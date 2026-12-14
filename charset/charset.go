@@ -772,7 +772,9 @@ func win1252(b byte) rune {
 // C1 returns the character a numeric character reference to a C1 control
 // stands for, as the HTML standard's table gives it (the windows-1252
 // character of that byte), and false for any other code point or for one
-// of the five C1 values the table leaves alone.
+// of the five C1 values the table leaves alone. Package clean reads
+// every such code point in text by it, however the file wrote it (the
+// text conventions of the README).
 func C1(r rune) (rune, bool) {
 	if r < 0x80 || r >= 0xA0 {
 		return 0, false
