@@ -432,18 +432,18 @@ func (e *ender) end(data, budget int64) (used, n int64, sum uint32, err error) {
 }
 
 // storedEnd finds where a stored member whose sizes follow its data
-// ends: at the first descriptor after data, with its signature or
-// without, whose two sizes are the distance from data, which is followed
-// by the file's end or a header, and whose CRC-32 is that of the bytes
-// before it. It returns the data's length and CRC-32, where the next
-// member begins, the bytes it checksummed (charged to budget), and
+// ends: at the first descriptor after data, in any of the four forms
+// (descriptorForms), whose two sizes are the distance from data, which is
+// followed by the file's end or a header, and whose CRC-32 is that of the
+// bytes before it. It returns the data's length and CRC-32, where the
+// next member begins, the bytes it checksummed (charged to budget), and
 // whether one was found. The sizes and the CRC-32 together cannot match
 // by chance. The CRC-32 is carried on from one place looked at to the
 // next, so that each byte is checksummed once, however many places look
-// like a descriptor.
+// like a descriptor and in however many forms.
 func (e *ender) storedEnd(data, budget int64) (n int64, sum uint32, after, spent int64, ok bool, err error) {
 	const chunk = 64 << 10
-	buf := make([]byte, chunk+16)
+	buf := make([]byte, chunk+maxDescriptor)
 	var tail [4]byte
 	var running uint32 // the CRC-32 of the data's first upTo bytes
 	var upTo int64
@@ -455,38 +455,46 @@ func (e *ender) storedEnd(data, budget int64) (n int64, sum uint32, after, spent
 			if k >= 1<<32-1 {
 				return 0, 0, 0, spent, false, nil
 			}
-			var crc uint32
-			var end int64
-			switch rest := b[i:]; {
-			case len(rest) >= 16 && binary.LittleEndian.Uint32(rest) == sigDescriptor &&
-				int64(binary.LittleEndian.Uint32(rest[8:])) == k && int64(binary.LittleEndian.Uint32(rest[12:])) == k:
-				crc, end = binary.LittleEndian.Uint32(rest[4:]), base+int64(i)+16
-			case len(rest) >= 12 && int64(binary.LittleEndian.Uint32(rest[4:])) == k && int64(binary.LittleEndian.Uint32(rest[8:])) == k:
-				crc, end = binary.LittleEndian.Uint32(rest), base+int64(i)+12
-			default:
+			rest := b[i:]
+			if len(rest) < minDescriptor {
+				break // too little left for a descriptor, here and further on
+			}
+			// Every form has the length in its second four bytes, or the
+			// signature in its first: most places have neither.
+			if binary.LittleEndian.Uint32(rest[4:]) != uint32(k) && binary.LittleEndian.Uint32(rest) != sigDescriptor {
 				continue
 			}
-			if end != e.size {
-				// A header follows, or as much of one as the file holds.
-				k := min(e.size-end, 4)
-				if _, err := e.r.ReadAt(tail[:k], end); err != nil {
+			summed := false // running is the CRC-32 of the bytes before this place
+			for _, form := range descriptorForms {
+				crc, fits := descriptorAt(rest, form, k)
+				if !fits {
 					continue
 				}
-				if !headerStart(tail[:k]) {
-					continue
+				end := base + int64(i) + int64(form)
+				if end != e.size {
+					// A header follows, or as much of one as the file holds.
+					k := min(e.size-end, 4)
+					if _, err := e.r.ReadAt(tail[:k], end); err != nil {
+						continue
+					}
+					if !headerStart(tail[:k]) {
+						continue
+					}
 				}
-			}
-			if spent += k - upTo; spent > budget {
-				return 0, 0, 0, spent, false, ErrBudget
-			}
-			sum, err := crcOn(running, e.r, data+upTo, k-upTo)
-			if err != nil {
-				spent -= k - upTo
-				continue
-			}
-			running, upTo = sum, k
-			if running == crc {
-				return k, crc, end, spent, true, nil
+				if !summed {
+					if spent += k - upTo; spent > budget {
+						return 0, 0, 0, spent, false, ErrBudget
+					}
+					sum, err := crcOn(running, e.r, data+upTo, k-upTo)
+					if err != nil {
+						spent -= k - upTo
+						break
+					}
+					running, upTo, summed = sum, k, true
+				}
+				if running == crc {
+					return k, crc, end, spent, true, nil
+				}
 			}
 		}
 		if base+chunk >= e.size {
@@ -494,6 +502,37 @@ func (e *ender) storedEnd(data, budget int64) (n int64, sum uint32, after, spent
 		}
 	}
 	return 0, 0, 0, spent, false, nil
+}
+
+// descriptorForms are the lengths of the four forms of the descriptor
+// that follows a member's data: a CRC-32 and the two sizes, of four bytes
+// each or of eight (the 64-bit kind, which .NET writes after every member
+// whose sizes follow it), with the signature in front or without. They
+// are tried in this order, as descriptorEnd tries them.
+var descriptorForms = [...]int{16, 12, 24, 20}
+
+const (
+	minDescriptor = 12
+	maxDescriptor = 24
+)
+
+// descriptorAt reports whether b begins with a descriptor of the form of
+// form bytes whose two sizes are k, and gives the CRC-32 it holds.
+func descriptorAt(b []byte, form int, k int64) (crc uint32, fits bool) {
+	if len(b) < form {
+		return 0, false
+	}
+	if form == 16 || form == 24 {
+		if binary.LittleEndian.Uint32(b) != sigDescriptor {
+			return 0, false
+		}
+		b = b[4:]
+	}
+	crc = binary.LittleEndian.Uint32(b)
+	if form >= 20 {
+		return crc, binary.LittleEndian.Uint64(b[4:]) == uint64(k) && binary.LittleEndian.Uint64(b[12:]) == uint64(k)
+	}
+	return crc, int64(binary.LittleEndian.Uint32(b[4:])) == k && int64(binary.LittleEndian.Uint32(b[8:])) == k
 }
 
 // crcOn returns sum carried on over the n bytes of r at off.

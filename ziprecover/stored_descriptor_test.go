@@ -1,0 +1,215 @@
+package ziprecover
+
+import (
+	"bytes"
+	"compress/flate"
+	"encoding/binary"
+	"fmt"
+	"hash/crc32"
+	"testing"
+)
+
+// written is one member of an archive written by hand: stored or
+// deflated, with its sizes in its header (desc 0) or after its data in a
+// descriptor of desc bytes: 16 or 12, the sizes of four bytes each, with
+// the signature in front or without; 24 or 20, the sizes of eight bytes
+// each (the 64-bit kind), with it or without.
+type written struct {
+	name   string
+	data   []byte
+	stored bool
+	desc   int
+}
+
+// writeCut writes the members one after another, each behind its header,
+// and no directory: what a file cut short before its directory holds. A
+// member with a descriptor has the flag for it and no sizes in its header,
+// and one with a descriptor of the 64-bit kind needs version 45, as .NET
+// writes them.
+func writeCut(members []written) []byte {
+	var b []byte
+	le := binary.LittleEndian
+	for _, m := range members {
+		body, method := m.data, uint16(0)
+		if !m.stored {
+			var c bytes.Buffer
+			fw, _ := flate.NewWriter(&c, flate.DefaultCompression)
+			fw.Write(m.data)
+			fw.Close()
+			body, method = c.Bytes(), 8
+		}
+		sum := crc32.ChecksumIEEE(m.data)
+		version, flags := uint16(20), uint16(0)
+		if m.desc != 0 {
+			flags = flagDescriptor
+		}
+		if m.desc >= 20 {
+			version = 45
+		}
+		b = le.AppendUint32(b, sigLocal)
+		b = le.AppendUint16(b, version)
+		b = le.AppendUint16(b, flags)
+		b = le.AppendUint16(b, method)
+		b = le.AppendUint16(b, 0)    // time
+		b = le.AppendUint16(b, 0x21) // date
+		if m.desc != 0 {
+			b = append(b, make([]byte, 12)...)
+		} else {
+			b = le.AppendUint32(b, sum)
+			b = le.AppendUint32(b, uint32(len(body)))
+			b = le.AppendUint32(b, uint32(len(m.data)))
+		}
+		b = le.AppendUint16(b, uint16(len(m.name)))
+		b = le.AppendUint16(b, 0)
+		b = append(b, m.name...)
+		b = append(b, body...)
+		if m.desc == 16 || m.desc == 24 {
+			b = le.AppendUint32(b, sigDescriptor)
+		}
+		switch m.desc {
+		case 16, 12:
+			b = le.AppendUint32(b, sum)
+			b = le.AppendUint32(b, uint32(len(body)))
+			b = le.AppendUint32(b, uint32(len(m.data)))
+		case 24, 20:
+			b = le.AppendUint32(b, sum)
+			b = le.AppendUint64(b, uint64(len(body)))
+			b = le.AppendUint64(b, uint64(len(m.data)))
+		}
+	}
+	return b
+}
+
+// wholeMembers checks that a cut archive gives every member whole, in
+// order, and names none as broken off.
+func wholeMembers(t *testing.T, what string, cut []byte, members []written) {
+	t.Helper()
+	rec, got, names, err := bothWays(t, cut, Limits{})
+	if err != nil {
+		t.Errorf("%s: %v", what, err)
+		return
+	}
+	if rec == nil || rec.Members != len(members) || rec.Cut != "" || len(names) != len(members) {
+		t.Errorf("%s: %+v, members %q, want %d and none broken off", what, rec, names, len(members))
+	}
+	for _, m := range members {
+		if g, ok := got[m.name]; !ok || g.err != nil || g.data != string(m.data) {
+			t.Errorf("%s: member %s: found %v, %d bytes of %d, %v", what, m.name, ok, len(g.data), len(m.data), g.err)
+		}
+	}
+}
+
+// A stored member whose sizes follow its data ends at its descriptor in
+// each of the four forms, also when it is empty: the members after it are
+// found, and it is not named as broken off. The forms of 24 and 20 bytes
+// (the 64-bit kind) were not known for a stored member, only for a
+// deflated one: the stored member was taken as the one the file ends
+// inside, and every member after it was lost. An empty one with the
+// 24-byte form lost them too.
+func TestStoredDescriptorForms(t *testing.T) {
+	text := bytes.Repeat([]byte("member text "), 40)
+	picture := bytes.Repeat([]byte{0xFF, 0xD8, 'j'}, 300)
+	for _, desc := range []int{16, 12, 24, 20} {
+		for _, body := range [][]byte{picture, nil} {
+			stored := written{"thumb.bin", body, true, desc}
+			after := []written{
+				{"b.txt", text, false, 24},
+				{"c.txt", text, false, 16},
+				{"d.bin", []byte("stored, its sizes in its header"), true, 0},
+				{"e.txt", text, false, 0},
+			}
+			for _, c := range []struct {
+				position string
+				members  []written
+			}{
+				{"first", append([]written{stored}, after...)},
+				{"in the middle", append([]written{{"a.txt", text, false, desc}, {"a2.txt", text, false, 0}, stored}, after...)},
+				{"last", []written{{"a.txt", text, false, desc}, stored}},
+				{"before another like it", []written{stored, {"again.bin", body, true, desc}, {"more.bin", picture[:100], true, desc}, {"b.txt", text, false, 0}}},
+			} {
+				what := fmt.Sprintf("a stored member of %d bytes, a descriptor of %d, %s", len(body), desc, c.position)
+				wholeMembers(t, what, writeCut(c.members), c.members)
+			}
+		}
+	}
+}
+
+// Inside a stored member, places that look like a descriptor of the
+// 64-bit kind and fit in every way but one are not taken for its end.
+func TestStoredFakeDescriptors64(t *testing.T) {
+	le := binary.LittleEndian
+	for _, desc := range []int{24, 20, 16, 12} {
+		// descriptor appends one in the member's own form, for the bytes
+		// before it, with its CRC-32 and second size as given.
+		descriptor := func(b []byte, sum uint32, second int) []byte {
+			k := len(b)
+			if desc == 24 || desc == 16 {
+				b = le.AppendUint32(b, sigDescriptor)
+			}
+			b = le.AppendUint32(b, sum)
+			if desc >= 20 {
+				return le.AppendUint64(le.AppendUint64(b, uint64(k)), uint64(second))
+			}
+			return le.AppendUint32(le.AppendUint32(b, uint32(k)), uint32(second))
+		}
+		fake := []byte("stored bytes, then ")
+		// The signature alone, and a header's.
+		fake = le.AppendUint32(fake, sigDescriptor)
+		fake = append(fake, "PK\x03\x04 a header's signature, "...)
+		// Sizes and CRC-32 fit, no header follows.
+		fake = descriptor(fake, crc32.ChecksumIEEE(fake), len(fake))
+		fake = append(fake, " no header here, "...)
+		// Sizes fit and a header follows, the CRC-32 is another.
+		fake = descriptor(fake, 0xdeadbeef, len(fake))
+		fake = append(fake, "PK\x03\x04 and more, "...)
+		// CRC-32 fits and a header follows, the second size is another.
+		fake = descriptor(fake, crc32.ChecksumIEEE(fake), len(fake)+1)
+		fake = append(fake, "PK\x03\x04 the end"...)
+		members := []written{
+			{"a.txt", []byte("first"), false, desc},
+			{"fake.bin", fake, true, desc},
+			{"after.txt", []byte("after"), false, desc},
+			{"last.bin", []byte("last"), true, desc},
+		}
+		wholeMembers(t, fmt.Sprintf("a descriptor of %d", desc), writeCut(members), members)
+	}
+}
+
+// A file that ends inside a stored member whose sizes follow it, or
+// inside its descriptor, still names that member as broken off, in every
+// form of the descriptor, and gives what is there of it.
+func TestStoredCutInside(t *testing.T) {
+	text := bytes.Repeat([]byte("member text "), 40)
+	picture := bytes.Repeat([]byte{0xFF, 0xD8, 'j'}, 300)
+	for _, desc := range []int{16, 12, 24, 20} {
+		before := []written{{"a.txt", text, false, desc}}
+		members := append(before[:1:1], written{"thumb.bin", picture, true, desc})
+		whole := writeCut(members)
+		start := len(writeCut(before)) + 30 + len("thumb.bin")
+		for _, c := range []struct {
+			what string
+			end  int
+		}{
+			{"in the middle of its data", start + len(picture)/2},
+			{"a byte short of its data's end", start + len(picture) - 1},
+			{"at its data's end", start + len(picture)},
+			{"in the middle of its descriptor", len(whole) - desc/2},
+			{"a byte short of its descriptor's end", len(whole) - 1},
+		} {
+			what := fmt.Sprintf("a descriptor of %d, cut %s", desc, c.what)
+			rec, got, _, err := bothWays(t, whole[:c.end], Limits{})
+			if err != nil || rec == nil || rec.Members != 2 || rec.Cut != "thumb.bin" {
+				t.Errorf("%s: %+v, %v, want 2 members and thumb.bin broken off", what, rec, err)
+				continue
+			}
+			if g := got["a.txt"]; g.err != nil || g.data != string(text) {
+				t.Errorf("%s: a.txt: %d bytes, %v", what, len(g.data), g.err)
+			}
+			// What is there of the member, and of its descriptor, which
+			// nothing tells from its data; then an error.
+			if g := got["thumb.bin"]; g.err == nil || g.data != string(whole[start:c.end]) {
+				t.Errorf("%s: thumb.bin: %d bytes read of the %d there, error %v", what, len(g.data), c.end-start, g.err)
+			}
+		}
+	}
+}
