@@ -17,9 +17,10 @@ import (
 // An extractor gets the budget of the document it is reading from
 // WithTextBudget, takes from it BlockCost and the bytes of the text of every
 // block, RowCost for every row of a table, CellCost and the bytes of
-// every table cell it produces, and when Take reports false stops reading
-// the part, keeps what it has and raises WarnLimitExceeded there. It
-// calls Close when the document is done.
+// every table cell it produces, DetailCost and the bytes of the strings
+// of every cell's detail, and when Take reports false stops reading the
+// part, keeps what it has and raises WarnLimitExceeded there. It calls
+// Close when the document is done.
 //
 // Text outside blocks is taken from the budget as well, wherever the
 // file decides both how long it is and how often it occurs: outline

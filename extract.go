@@ -199,8 +199,9 @@ type Limits struct {
 	// MaxTextBytes bounds the text a document holds: the text of its
 	// blocks and the cells of its tables, each counted as often as it
 	// occurs, in the document and the documents embedded in it together,
-	// and BlockCost for every block, RowCost for every row of a table
-	// and CellCost for every cell besides.
+	// and BlockCost for every block, RowCost for every row of a table,
+	// CellCost for every cell and DetailCost for every cell's detail
+	// besides.
 	// It is the defense against a small file that says a long text many
 	// times over (one string that every cell of a sheet refers to, a
 	// form drawn on every page), which the decompression limit does not
@@ -232,10 +233,12 @@ const DefaultMaxDepth = 4
 // and a half words.
 const DefaultMaxTextBytes = 256 << 20
 
-// BlockCost, RowCost and CellCost are what a block, a row of a table and
-// a cell of a table take from the text budget (Limits.MaxTextBytes)
-// beyond their text: a table takes BlockCost, RowCost for each of its
-// rows, CellCost for each of its cells and the bytes of its text. A file
+// BlockCost, RowCost, CellCost and DetailCost are what a block, a row of
+// a table, a cell of a table and a cell's detail take from the text
+// budget (Limits.MaxTextBytes) beyond their text: a table takes
+// BlockCost, RowCost for each of its rows, CellCost for each of its
+// cells, DetailCost for each cell that has a detail (Table.Cells), and
+// the bytes of its text and of the strings of its details. A file
 // decides how many blocks, rows and cells there are as freely as it
 // decides how long a string is: a PDF page that draws one image a hundred
 // thousand times needs six bytes of content for each, a sheet can have a
@@ -258,11 +261,27 @@ const DefaultMaxTextBytes = 256 << 20
 // bytes and held 184 at rest, 470 to 588 while the table grew, and a row
 // with no cell took nothing.
 //
+// DetailCost is for what a cell's detail takes in memory besides its
+// strings: 72 bytes (CellDetail), and more while the table grows. A
+// detail may have no string at all: a cell that stores a number has its
+// type and nothing else. With the strings alone, a reader that keeps
+// nothing of its own held up to 17.6 bytes for each byte it took, in
+// rows of 8 and of 64 cells that each have such a detail: 94% of what a
+// library's limit test allows under a limit of 16 MiB, and past the 16
+// times. DetailCost is a third of the 72, as RowCost is of what a row
+// holds; with it the same tables held at most 9.2 bytes for each byte
+// taken and 48% of what the test allows (measured,
+// limittest.CheckDetails). What a table records of the display of its
+// cells (Table.Display) and its merged cells (Table.Merges) takes
+// nothing: with one of each for every cell, and no detail, a reader held
+// at most 10.1 bytes for each byte taken.
+//
 // At the default limit a document has at most two million blocks.
 const (
-	BlockCost = 128
-	RowCost   = 48
-	CellCost  = 16
+	BlockCost  = 128
+	RowCost    = 48
+	CellCost   = 16
+	DetailCost = 24
 )
 
 // ResolveLimit applies the Limits convention to one value: it returns def
