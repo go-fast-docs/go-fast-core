@@ -2,7 +2,6 @@ package numfmt
 
 import (
 	"bufio"
-	"bytes"
 	"math"
 	"os"
 	"strconv"
@@ -10,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // normal puts a rendering into the form compared: figure spaces, which
@@ -335,15 +336,15 @@ func FuzzNumFmt(f *testing.F) {
 		// TextKept is Text with the format's own space at the ends left
 		// out and the text kept: for text with no space at its ends, Text
 		// trimmed.
-		trimmed := string(bytes.TrimSpace(out))
+		trimmed := string(clean.TrimSpaceBytes(out))
 		kept, keptResult := format.TextKept(nil, text)
 		if keptResult != result {
 			t.Errorf("%q of text %q: TextKept %v, Text %v", code, text, keptResult, result)
 		}
-		if strings.TrimSpace(text) == text && utf8.ValidString(code) && utf8.ValidString(text) && string(kept) != trimmed {
+		if clean.TrimSpace(text) == text && utf8.ValidString(code) && utf8.ValidString(text) && string(kept) != trimmed {
 			t.Errorf("%q of text %q: TextKept %q, Text trimmed %q", code, text, kept, trimmed)
 		}
-		if result == Shown && strings.TrimSpace(text) != "" && !strings.Contains(string(kept), text) {
+		if result == Shown && clean.TrimSpace(text) != "" && !strings.Contains(string(kept), text) {
 			t.Errorf("%q of text %q: TextKept %q lost the text", code, text, kept)
 		}
 		format.IsDate()

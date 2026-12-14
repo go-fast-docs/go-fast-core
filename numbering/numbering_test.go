@@ -1,9 +1,10 @@
 package numbering
 
 import (
-	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // lv is a defined level.
@@ -226,7 +227,7 @@ func FuzzNumbering(f *testing.F) {
 		var c Counter
 		for _, op := range ops {
 			m, _, _ := c.Next(n, int(op>>7), int(op&0x7F)%(MaxLevels+2)-1)
-			if !utf8.ValidString(m) && utf8.ValidString(text) || strings.TrimSpace(m) != m {
+			if !utf8.ValidString(m) && utf8.ValidString(text) || clean.TrimSpace(m) != m {
 				t.Fatalf("label %q", m)
 			}
 		}
