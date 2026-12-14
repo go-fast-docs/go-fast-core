@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	core "github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // CharsetResult says how a decoding went.
@@ -46,7 +47,7 @@ type CharsetResult struct {
 // NormalizeCharset returns the lowercase name of a charset label, without
 // quotes, spaces or an RFC 2231 language suffix.
 func NormalizeCharset(label string) string {
-	label = strings.ToLower(strings.Trim(strings.TrimSpace(label), `"'`))
+	label = strings.ToLower(strings.Trim(clean.TrimSpace(label), `"'`))
 	if i := strings.IndexByte(label, '*'); i >= 0 { // RFC 2231 "charset*language"
 		label = label[:i]
 	}

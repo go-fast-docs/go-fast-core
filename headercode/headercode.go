@@ -18,6 +18,8 @@ package headercode
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // Text returns the text of a header's or footer's code: its left, centre
@@ -82,7 +84,7 @@ func Text(code string) string {
 	}
 	var parts []string
 	for i := range sections {
-		if t := strings.TrimSpace(sections[i].String()); t != "" {
+		if t := clean.TrimSpace(sections[i].String()); t != "" {
 			parts = append(parts, t)
 		}
 	}

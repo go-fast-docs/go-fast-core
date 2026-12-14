@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 func TestText(t *testing.T) {
@@ -113,7 +115,7 @@ func reference(code string) string {
 	}
 	var parts []string
 	for i := range sections {
-		if t := strings.TrimSpace(sections[i].String()); t != "" {
+		if t := clean.TrimSpace(sections[i].String()); t != "" {
 			parts = append(parts, t)
 		}
 	}

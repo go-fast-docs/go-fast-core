@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // MaxParams bounds the parameters read from one header. Past it only the
@@ -65,7 +67,7 @@ func Params(raw []byte, d *Decoding) (string, map[string]string, Cuts) {
 	var cuts Cuts
 	s := DecodeRaw(raw, d)
 	value, rest, _ := strings.Cut(s, ";")
-	value = strings.ToLower(strings.TrimSpace(value))
+	value = strings.ToLower(clean.TrimSpace(value))
 	if i := strings.IndexAny(value, " \t("); i >= 0 {
 		value = value[:i]
 	}
@@ -91,7 +93,7 @@ func Params(raw []byte, d *Decoding) (string, map[string]string, Cuts) {
 		if eq < 0 {
 			break
 		}
-		name := strings.ToLower(strings.TrimSpace(rest[:eq]))
+		name := strings.ToLower(clean.TrimSpace(rest[:eq]))
 		rest = strings.TrimLeft(rest[eq+1:], " \t")
 		var v string
 		if strings.HasPrefix(rest, `"`) {
@@ -101,7 +103,7 @@ func Params(raw []byte, d *Decoding) (string, map[string]string, Cuts) {
 			if end < 0 {
 				end = len(rest)
 			}
-			v, rest = strings.TrimSpace(rest[:end]), rest[end:]
+			v, rest = clean.TrimSpace(rest[:end]), rest[end:]
 		}
 		count++
 		if name == "" || strings.ContainsAny(name, " \t\"") {

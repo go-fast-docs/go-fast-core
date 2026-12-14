@@ -1,8 +1,9 @@
 package rfc822
 
 import (
-	"bytes"
 	"strings"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // ParamsRelaxed reads a Content-Type or Content-Disposition value as
@@ -20,12 +21,12 @@ import (
 // are kept, read to the end of the value as Params reads them: the others
 // are not used, so nothing is lost.
 func ParamsRelaxed(raw []byte) (string, map[string]string) {
-	s := string(bytes.TrimSpace(raw))
+	s := string(clean.TrimSpaceBytes(raw))
 	i := strings.IndexByte(s, ';')
 	if i < 0 {
-		return strings.ToLower(strings.TrimSpace(s)), map[string]string{}
+		return strings.ToLower(clean.TrimSpace(s)), map[string]string{}
 	}
-	value := strings.ToLower(strings.TrimSpace(s[:i]))
+	value := strings.ToLower(clean.TrimSpace(s[:i]))
 	params := map[string]string{}
 	rest := s[i+1:]
 	for rest != "" {
@@ -34,7 +35,7 @@ func ParamsRelaxed(raw []byte) (string, map[string]string) {
 		if eq < 0 {
 			break
 		}
-		name := strings.ToLower(strings.TrimSpace(rest[:eq]))
+		name := strings.ToLower(clean.TrimSpace(rest[:eq]))
 		if rest[eq] == ';' {
 			rest = rest[eq:]
 			continue
@@ -63,7 +64,7 @@ func ParamsRelaxed(raw []byte) (string, map[string]string) {
 			if end < 0 {
 				end = len(rest)
 			}
-			v = strings.TrimSpace(rest[:end])
+			v = clean.TrimSpace(rest[:end])
 			rest = rest[end:]
 		}
 		if name == "" {

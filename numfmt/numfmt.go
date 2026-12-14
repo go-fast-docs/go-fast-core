@@ -28,7 +28,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // maxCodeLength bounds a format code. Excel's own limit is 255 characters.
@@ -417,7 +418,7 @@ func parseCond(s string) (cond, bool) {
 	case s[0] == '<', s[0] == '>', s[0] == '=':
 		c.op, s = s[0], s[1:]
 	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	v, err := strconv.ParseFloat(clean.TrimSpace(s), 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return c, false
 	}
@@ -813,11 +814,11 @@ func (f *Format) TextKept(dst []byte, text string) ([]byte, Result) {
 	}
 	if !shows || at == end {
 		// The format's own text alone: no space at its ends.
-		t := bytes.TrimFunc(dst[start:], unicode.IsSpace)
+		t := bytes.TrimFunc(dst[start:], clean.IsSpace)
 		return append(dst[:start], t...), Shown
 	}
-	dst = dst[:end+len(bytes.TrimRightFunc(dst[end:], unicode.IsSpace))]
-	if lead := len(dst[start:at]) - len(bytes.TrimLeftFunc(dst[start:at], unicode.IsSpace)); lead > 0 {
+	dst = dst[:end+len(bytes.TrimRightFunc(dst[end:], clean.IsSpace))]
+	if lead := len(dst[start:at]) - len(bytes.TrimLeftFunc(dst[start:at], clean.IsSpace)); lead > 0 {
 		dst = append(dst[:start], dst[start+lead:]...)
 	}
 	return dst, Shown
