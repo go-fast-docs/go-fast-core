@@ -426,6 +426,21 @@ func FuzzRecover(f *testing.F) {
 		raw(f, w, "b", zip.Deflate, []byte(long[:200]))
 	})
 	f.Add(small[:directoryAt(f, small)])
+	// Stored members with a descriptor in each of its forms, one empty.
+	for _, desc := range []int{16, 12, 24, 20} {
+		f.Add(writeCut([]written{
+			{"a", []byte(long[:100]), false, desc},
+			{"s", []byte("stored, its sizes after it"), true, desc},
+			{"e", nil, true, desc},
+			{"b", []byte(long[:100]), false, 0},
+		}))
+		// The same behind headers that give their sizes as 0xFFFFFFFF.
+		f.Add(writeCutHeaders([]written{
+			{"a", []byte(long[:100]), false, desc},
+			{"s", []byte("stored, its sizes after it"), true, desc},
+			{"e", nil, true, desc},
+		}, true))
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		lim := Limits{MaxDecodedBytes: 1 << 20, MaxMembers: 64}
 		rec, _, names, err := bothWays(t, data, lim)

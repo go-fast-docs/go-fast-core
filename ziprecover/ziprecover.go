@@ -267,8 +267,13 @@ scan:
 		whole := true
 		next := size
 		switch {
-		case m.compressed == 1<<32-1 || m.actual == 1<<32-1:
-			break scan // sizes of the 64-bit kind: the file would be too large
+		case m.flags&flagDescriptor == 0 && (m.compressed == 1<<32-1 || m.actual == 1<<32-1):
+			// Sizes of the 64-bit kind, which stand in the header's extra
+			// field: the file would be too large. A header that says so
+			// and also that the sizes follow the data, as LibreOffice
+			// writes every member whose length it does not know yet, is
+			// read as any other whose sizes follow: they are found below.
+			break scan
 		case m.flags&flagDescriptor == 0:
 			// The header says how long the member is.
 			if next = data + int64(m.compressed); next > size {
@@ -386,6 +391,9 @@ type ender struct {
 	z    *inflate.Reader
 	src  byteSource
 	buf  [32 << 10]byte
+	// What storedEnd last read of the file, at winAt, in winBuf.
+	win, winBuf []byte
+	winAt       int64
 }
 
 // end decompresses the deflated data at data, up to budget bytes, and
@@ -432,73 +440,136 @@ func (e *ender) end(data, budget int64) (used, n int64, sum uint32, err error) {
 }
 
 // storedEnd finds where a stored member whose sizes follow its data
-// ends: at the first descriptor after data, with its signature or
-// without, whose two sizes are the distance from data, which is followed
-// by the file's end or a header, and whose CRC-32 is that of the bytes
-// before it. It returns the data's length and CRC-32, where the next
-// member begins, the bytes it checksummed (charged to budget), and
+// ends: at the first descriptor after data, in any of the four forms
+// (descriptorForms), whose two sizes are the distance from data, which is
+// followed by the file's end or a header, and whose CRC-32 is that of the
+// bytes before it. It returns the data's length and CRC-32, where the
+// next member begins, the bytes it checksummed (charged to budget), and
 // whether one was found. The sizes and the CRC-32 together cannot match
 // by chance. The CRC-32 is carried on from one place looked at to the
 // next, so that each byte is checksummed once, however many places look
-// like a descriptor.
+// like a descriptor and in however many forms.
 func (e *ender) storedEnd(data, budget int64) (n int64, sum uint32, after, spent int64, ok bool, err error) {
-	const chunk = 64 << 10
-	buf := make([]byte, chunk+16)
-	var tail [4]byte
 	var running uint32 // the CRC-32 of the data's first upTo bytes
 	var upTo int64
-	for base := data; base < e.size || base == data; base += chunk {
-		got, _ := e.r.ReadAt(buf[:min(int64(len(buf)), e.size-base)], base)
-		b := buf[:got]
-		for i := 0; i < chunk && i < len(b); i++ {
-			k := base + int64(i) - data
+	for pos := data; ; {
+		b := e.window(pos)
+		// The places to look at in b: those with the longest descriptor
+		// and the header after it in b, or, where the file has no more,
+		// those with the shortest descriptor.
+		last := len(b) < storedMargin
+		places := len(b) - storedMargin + 1
+		if last {
+			places = len(b) - minDescriptor + 1
+		}
+		for i := 0; i < places; i++ {
+			k := pos + int64(i) - data
 			if k >= 1<<32-1 {
 				return 0, 0, 0, spent, false, nil
 			}
-			var crc uint32
-			var end int64
-			switch rest := b[i:]; {
-			case len(rest) >= 16 && binary.LittleEndian.Uint32(rest) == sigDescriptor &&
-				int64(binary.LittleEndian.Uint32(rest[8:])) == k && int64(binary.LittleEndian.Uint32(rest[12:])) == k:
-				crc, end = binary.LittleEndian.Uint32(rest[4:]), base+int64(i)+16
-			case len(rest) >= 12 && int64(binary.LittleEndian.Uint32(rest[4:])) == k && int64(binary.LittleEndian.Uint32(rest[8:])) == k:
-				crc, end = binary.LittleEndian.Uint32(rest), base+int64(i)+12
-			default:
+			rest := b[i:]
+			// Every form has the length in its second four bytes, or the
+			// signature in its first: most places have neither.
+			if binary.LittleEndian.Uint32(rest[4:]) != uint32(k) && binary.LittleEndian.Uint32(rest) != sigDescriptor {
 				continue
 			}
-			if end != e.size {
-				// A header follows, or as much of one as the file holds.
-				k := min(e.size-end, 4)
-				if _, err := e.r.ReadAt(tail[:k], end); err != nil {
+			summed := false // running is the CRC-32 of the bytes before this place
+			for _, form := range descriptorForms {
+				crc, fits := descriptorAt(rest, form, k)
+				if !fits {
 					continue
 				}
-				if !headerStart(tail[:k]) {
-					continue
+				end := pos + int64(i) + int64(form)
+				if end != e.size {
+					// A header follows, or as much of one as the file holds.
+					tail := rest[form:min(form+4, len(rest))]
+					if len(tail) == 0 || !headerStart(tail) {
+						continue
+					}
+				}
+				if !summed {
+					if spent += k - upTo; spent > budget {
+						return 0, 0, 0, spent, false, ErrBudget
+					}
+					sum, err := crcOn(running, e.r, data+upTo, k-upTo, e.buf[:])
+					if err != nil {
+						spent -= k - upTo
+						break
+					}
+					running, upTo, summed = sum, k, true
+				}
+				if running == crc {
+					return k, crc, end, spent, true, nil
 				}
 			}
-			if spent += k - upTo; spent > budget {
-				return 0, 0, 0, spent, false, ErrBudget
-			}
-			sum, err := crcOn(running, e.r, data+upTo, k-upTo)
-			if err != nil {
-				spent -= k - upTo
-				continue
-			}
-			running, upTo = sum, k
-			if running == crc {
-				return k, crc, end, spent, true, nil
-			}
 		}
-		if base+chunk >= e.size {
-			break
+		if last {
+			return 0, 0, 0, spent, false, nil
 		}
+		pos += int64(places)
 	}
-	return 0, 0, 0, spent, false, nil
 }
 
-// crcOn returns sum carried on over the n bytes of r at off.
-func crcOn(sum uint32, r io.ReaderAt, off, n int64) (uint32, error) {
-	var buf [32 << 10]byte
+const (
+	storedChunk = 64 << 10
+	// storedMargin is the longest descriptor and the signature of the
+	// header after it.
+	storedMargin = maxDescriptor + 4
+)
+
+// window returns the bytes of the file from off on: storedMargin of them
+// or more, or fewer where the file has no more (or cannot be read
+// further). The file is read storedChunk at a time and the read is kept:
+// stored members that follow one another closely are searched in the one
+// read, not in a read of storedChunk each.
+func (e *ender) window(off int64) []byte {
+	if e.win != nil && off >= e.winAt && off-e.winAt <= int64(len(e.win)) {
+		if have := e.win[off-e.winAt:]; len(have) >= storedMargin || off+int64(len(have)) >= e.size {
+			return have
+		}
+	}
+	if e.winBuf == nil {
+		e.winBuf = make([]byte, storedChunk+storedMargin)
+	}
+	got, _ := e.r.ReadAt(e.winBuf[:max(0, min(int64(len(e.winBuf)), e.size-off))], off)
+	e.win, e.winAt = e.winBuf[:got], off
+	return e.win
+}
+
+// descriptorForms are the lengths of the four forms of the descriptor
+// that follows a member's data: a CRC-32 and the two sizes, of four bytes
+// each or of eight (the 64-bit kind, which .NET writes after every member
+// whose sizes follow it), with the signature in front or without. They
+// are tried in this order, as descriptorEnd tries them.
+var descriptorForms = [...]int{16, 12, 24, 20}
+
+const (
+	minDescriptor = 12
+	maxDescriptor = 24
+)
+
+// descriptorAt reports whether b begins with a descriptor of the form of
+// form bytes whose two sizes are k, and gives the CRC-32 it holds.
+func descriptorAt(b []byte, form int, k int64) (crc uint32, fits bool) {
+	if len(b) < form {
+		return 0, false
+	}
+	if form == 16 || form == 24 {
+		if binary.LittleEndian.Uint32(b) != sigDescriptor {
+			return 0, false
+		}
+		b = b[4:]
+	}
+	crc = binary.LittleEndian.Uint32(b)
+	if form >= 20 {
+		return crc, binary.LittleEndian.Uint64(b[4:]) == uint64(k) && binary.LittleEndian.Uint64(b[12:]) == uint64(k)
+	}
+	return crc, int64(binary.LittleEndian.Uint32(b[4:])) == k && int64(binary.LittleEndian.Uint32(b[8:])) == k
+}
+
+// crcOn returns sum carried on over the n bytes of r at off, read
+// through buf.
+func crcOn(sum uint32, r io.ReaderAt, off, n int64, buf []byte) (uint32, error) {
 	for n > 0 {
 		got, err := r.ReadAt(buf[:min(n, int64(len(buf)))], off)
 		sum = crc32.Update(sum, crc32.IEEETable, buf[:got])
