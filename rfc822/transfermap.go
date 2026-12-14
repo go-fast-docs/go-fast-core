@@ -1,6 +1,10 @@
 package rfc822
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
+)
 
 // TransferMap takes offsets in a part's body as decoded from its transfer
 // encoding back to offsets in the body as written, so that text taken from
@@ -28,7 +32,7 @@ type TransferMap struct {
 // for "quoted-printable" and "base64", a map; for any other, nil, the
 // identity.
 func NewTransferMap(encoding string, body []byte) *TransferMap {
-	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	switch strings.ToLower(clean.TrimSpace(encoding)) {
 	case "quoted-printable":
 		return &TransferMap{src: body}
 	case "base64":

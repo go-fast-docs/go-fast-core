@@ -358,7 +358,7 @@ func (p *Package) Mimetype() string {
 	}
 	defer rc.Close()
 	said, _ := io.ReadAll(io.LimitReader(rc, 256))
-	return strings.TrimSpace(string(said))
+	return clean.TrimSpace(string(said))
 }
 
 // Label is clean.Label for a name of a part, or its content type, that is

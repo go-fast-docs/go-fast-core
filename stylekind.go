@@ -2,6 +2,7 @@ package gofastcore
 
 import (
 	"strings"
+	"unicode"
 )
 
 // AttrStyle names the paragraph style a heading came from where its
@@ -47,7 +48,7 @@ type StyleKind struct {
 // A style's own outline level, where the format gives one, says more
 // than its name, and a caller reads it first.
 func KindOfStyle(name string) (StyleKind, bool) {
-	n := strings.ToLower(strings.TrimSpace(unescapeODF(name)))
+	n := strings.ToLower(trimSpace(unescapeODF(name)))
 	switch n {
 	case "title":
 		return StyleKind{Kind: KindHeading, Level: 1, Style: StyleTitle}, true
@@ -69,6 +70,15 @@ func KindOfStyle(name string) (StyleKind, bool) {
 		}
 	}
 	return StyleKind{}, false
+}
+
+// trimSpace is strings.TrimSpace, but U+0085 is not white space: a name
+// is compared as the file writes it, and there U+0085 is a character of
+// it (the windows-1252 ellipsis). It is clean.TrimSpace of the package
+// clean, written out here because this package imports none of its own
+// module's packages.
+func trimSpace(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return r != 0x85 && unicode.IsSpace(r) })
 }
 
 // unescapeODF reads the escapes OpenDocument writes in a style's name

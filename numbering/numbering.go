@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/label"
 )
 
@@ -291,7 +292,7 @@ func (c *Counter) Next(n *Lists, numID, ilvl int) (marker string, ordered, ok bo
 			}
 		}
 	}
-	return strings.TrimSpace(sb.String()), ordered, true
+	return clean.TrimSpace(sb.String()), ordered, true
 }
 
 // FormatNumber writes a counter value in one of Word's number formats

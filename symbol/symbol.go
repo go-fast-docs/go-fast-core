@@ -13,6 +13,8 @@ package symbol
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // Font is a symbol font, or none.
@@ -31,7 +33,7 @@ const (
 // ByName returns the symbol font a typeface names, or None. Names are
 // matched without regard to case or surrounding space.
 func ByName(name string) Font {
-	switch strings.ToLower(strings.TrimSpace(name)) {
+	switch strings.ToLower(clean.TrimSpace(name)) {
 	case "symbol":
 		return Symbol
 	case "wingdings":
