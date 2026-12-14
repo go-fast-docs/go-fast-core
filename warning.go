@@ -44,15 +44,33 @@ const (
 	// source and appears as U+FFFD or is absent.
 	WarnTextUnmappedGlyphs = "text.unmapped_glyphs"
 
-	// WarnTextControlCharactersRemoved: control characters (Unicode Cc)
-	// with no meaning as text were removed from extracted text, as the
-	// text conventions require: NUL, ESC, the C1 controls and the like.
-	// Not counted are those the format reads as something: tab, line
-	// ends (a carriage return), and white space or a break (a form feed
-	// in HTML, or between pages). The message says how many. Severity
-	// info. Every extractor that removes any raises it, once per part or
-	// document with the count.
+	// WarnTextControlCharactersRemoved: control characters with no
+	// meaning as text were removed from extracted text, as the text
+	// conventions require: the C0 controls (NUL, ESC and the like) and
+	// U+007F. Not counted are those the format reads as something: tab,
+	// line ends (a carriage return), and white space or a break (a form
+	// feed in HTML, or between pages). The code points from U+0080 to
+	// U+009F are not among them: they are not removed
+	// (WarnTextC1ReadAsWindows1252). The message says how many, worded by
+	// ControlCharactersRemovedMessage. Severity info. Every extractor
+	// that removes any raises it, once per part or document with the
+	// count.
 	WarnTextControlCharactersRemoved = "text.control_characters_removed"
+	// WarnTextC1ReadAsWindows1252: the text held code points from U+0080
+	// to U+009F. Unicode makes them control characters (C1), but in real
+	// files they are windows-1252 characters written by mistake, as
+	// numeric character references or as the code points themselves:
+	// U+0080 for the euro sign, U+0092 for an apostrophe, U+0085 for an
+	// ellipsis. Each was read as the windows-1252 character of its value
+	// (the table of the WHATWG Encoding standard, which the HTML standard
+	// uses for numeric character references), and each of the five
+	// windows-1252 leaves undefined (U+0081, U+008D, U+008F, U+0090,
+	// U+009D) was replaced by U+FFFD. None is removed. The message gives
+	// both numbers, worded by C1ReadAsWindows1252Message. Severity
+	// warning: the text is one of two ways the input can be read, and
+	// where U+FFFD stands a character is missing. Every extractor raises
+	// it, once per part or document with the counts.
+	WarnTextC1ReadAsWindows1252 = "text.c1_read_as_windows_1252"
 	// WarnTextEncodingDetected: the input declares no character encoding
 	// and is not valid UTF-8; it was read in the encoding its bytes were
 	// recognised as, which the message names, with how to give one
@@ -192,6 +210,68 @@ const (
 	// and failed for any other reason. Severity error.
 	WarnChildFailed = "child.failed"
 )
+
+// ControlCharactersRemovedMessage is the message of
+// WarnTextControlCharactersRemoved, worded the same in every library: "3
+// control characters with no meaning as text were removed from the
+// text". n is how many were removed, and where says what they were
+// removed from ("the document properties", "the message"); an empty
+// where is "the text". It returns "" when n is not positive, and then no
+// warning is raised.
+func ControlCharactersRemovedMessage(n int, where string) string {
+	if n <= 0 {
+		return ""
+	}
+	if where == "" {
+		where = "the text"
+	}
+	if n == 1 {
+		return "1 control character with no meaning as text was removed from " + where
+	}
+	return strconv.Itoa(n) + " control characters with no meaning as text were removed from " + where
+}
+
+// C1ReadAsWindows1252Message is the message of
+// WarnTextC1ReadAsWindows1252, worded the same in every library. mapped
+// is the number of code points from U+0080 to U+009F read as the
+// windows-1252 character of their value, replaced the number of those
+// with no windows-1252 character, written as U+FFFD (clean.Counts,
+// blocktext.Builder), and where says what text held them ("the document
+// properties"); an empty where is "the text". Each half is there only
+// when its number is not zero: "12 characters in the range U+0080 to
+// U+009F in the text were read as the windows-1252 characters they stand
+// for (U+0080, for example, as the euro sign); 2 more with no
+// windows-1252 character were replaced by U+FFFD". It returns "" when
+// neither is positive, and then no warning is raised.
+func C1ReadAsWindows1252Message(mapped, replaced int, where string) string {
+	mapped, replaced = max(mapped, 0), max(replaced, 0)
+	if mapped+replaced == 0 {
+		return ""
+	}
+	if where == "" {
+		where = "the text"
+	}
+	const in = " in the range U+0080 to U+009F in "
+	var b strings.Builder
+	switch {
+	case mapped == 1:
+		b.WriteString("1 character" + in + where + " was read as the windows-1252 character it stands for")
+	case mapped > 1:
+		b.WriteString(strconv.Itoa(mapped) + " characters" + in + where + " were read as the windows-1252 characters they stand for")
+	case replaced == 1:
+		return "1 character" + in + where + " has no windows-1252 character and was replaced by U+FFFD"
+	default:
+		return strconv.Itoa(replaced) + " characters" + in + where + " have no windows-1252 character and were replaced by U+FFFD"
+	}
+	b.WriteString(" (U+0080, for example, as the euro sign)")
+	switch {
+	case replaced == 1:
+		b.WriteString("; 1 more with no windows-1252 character was replaced by U+FFFD")
+	case replaced > 1:
+		b.WriteString("; " + strconv.Itoa(replaced) + " more with no windows-1252 character were replaced by U+FFFD")
+	}
+	return b.String()
+}
 
 // ExternalReferenceMessage is the message of WarnInputExternalReference,
 // worded the same in every library. n is the number of places in the

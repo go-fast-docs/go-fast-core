@@ -21,7 +21,6 @@ func TestLineEnds(t *testing.T) {
 		{"\r\n", "a\nbc", "a bc"},
 		{"\v", "a\nbc", "a bc"},
 		{"\f", "a bc", "a bc"},
-		{string(rune(0x85)), "a\nbc", "a bc"},
 		{string(rune(0x2028)), "a\nbc", "a bc"},
 		{string(rune(0x2029)), "a\nbc", "a bc"},
 	} {

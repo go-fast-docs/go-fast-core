@@ -27,9 +27,10 @@ func TestString(t *testing.T) {
 		{"no-break space is trimmed", "\u00A0x\u00A0", Prose, "x", 0},
 		{"carriage return", "a\r\nb\rc", Prose, "a\nb\nc", 0},
 		{"vertical tab and form feed", "a\vb\fc", Prose, "a\nb\nc", 0},
-		{"unicode line separators", "a\u0085b\u2028c\u2029d", Prose, "a\nb\nc\nd", 0},
+		{"unicode line separators", "a\u2028c\u2029d", Prose, "a\nc\nd", 0},
+		{"U+0085 is the ellipsis, not a line end", "a\u0085b", Prose, "a\u2026b", 0},
 		{"control characters removed", "a\x00b\x01c\x1fd\x7fe", Prose, "abcde", 4},
-		{"C1 control characters removed", "a\u0080b\u009fc", Prose, "abc", 2},
+		{"C1 code points are windows-1252 characters, not removed", "a\u0080b\u009fc\u0081d", Prose, "a\u20ACb\u0178c\uFFFDd", 0},
 		{"invalid UTF-8", "a\xffb\xc3", Prose, "a\uFFFDb\uFFFD", 0},
 		{"ligatures expanded in prose", "o\uFB03ce \uFB01le \uFB02at \uFB00 \uFB04 \uFB05 \uFB06", Prose, "office file flat ff ffl st st", 0},
 		{"ligatures kept verbatim", "\uFB01le", Verbatim, "\uFB01le", 0},
@@ -166,10 +167,23 @@ func BenchmarkAppend(b *testing.B) {
 	}
 }
 
-// appendByRunes is Append as it was written before v0.1.17, decoding each
-// character beyond ASCII: the reference the faster Append is held to.
-func appendByRunes(dst, b []byte, flags Flags) ([]byte, int) {
-	removed := 0
+// win1252C1 is what each code point from U+0080 to U+009F is read as: the
+// windows-1252 character of that value, as the WHATWG Encoding standard's
+// index-windows-1252 gives it, and 0 for the five it leaves undefined,
+// which are written as U+FFFD. It is written out here, apart from the
+// table the code uses (charset), so that the tests hold the code to it.
+var win1252C1 = [32]rune{
+	0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+	0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
+}
+
+// appendByRunes is AppendCounts written the plain way, decoding each
+// character beyond ASCII (as Append was before v0.1.17): the reference
+// the faster one is held to.
+func appendByRunes(dst, b []byte, flags Flags) ([]byte, Counts) {
+	var n Counts
 	for i := 0; i < len(b); {
 		c := b[i]
 		if c < 0x80 {
@@ -183,7 +197,7 @@ func appendByRunes(dst, b []byte, flags Flags) ([]byte, int) {
 			case c == '\v' || c == '\f':
 				dst = append(dst, '\n')
 			case (c < 0x20 && c != '\n' && c != '\t') || c == 0x7F:
-				removed++
+				n.Removed++
 			default:
 				dst = append(dst, c)
 			}
@@ -194,37 +208,46 @@ func appendByRunes(dst, b []byte, flags Flags) ([]byte, int) {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			dst = utf8.AppendRune(dst, utf8.RuneError)
-		case r == 0x85 || r == 0x2028 || r == 0x2029:
+		case r == 0x2028 || r == 0x2029:
 			dst = append(dst, '\n')
 		case r < 0xA0:
-			removed++
+			if w := win1252C1[r-0x80]; w != 0 {
+				dst = utf8.AppendRune(dst, w)
+				n.Mapped++
+			} else {
+				dst = utf8.AppendRune(dst, utf8.RuneError)
+				n.Replaced++
+			}
 		case flags&Ligatures != 0 && r >= 0xFB00 && r <= 0xFB06:
 			dst = append(dst, gofastcore.Ligature(r)...)
 		default:
 			dst = utf8.AppendRune(dst, r)
 		}
 	}
-	return dst, removed
+	return dst, n
 }
 
 func TestAppendAsByRunes(t *testing.T) {
 	check := func(b []byte) {
 		t.Helper()
 		for _, f := range []Flags{0, Ligatures} {
-			got, gn := Append(nil, b, f)
+			got, gn := AppendCounts(nil, b, f)
 			want, wn := appendByRunes(nil, b, f)
 			if string(got) != string(want) || gn != wn {
-				t.Fatalf("Append(%q, %d) = %q %d, want %q %d", b, f, got, gn, want, wn)
+				t.Fatalf("AppendCounts(%q, %d) = %q %+v, want %q %+v", b, f, got, gn, want, wn)
+			}
+			if old, removed := Append(nil, b, f); string(old) != string(got) || removed != gn.Removed {
+				t.Fatalf("Append(%q, %d) = %q %d, AppendCounts %q %+v", b, f, old, removed, got, gn)
 			}
 		}
 	}
-	for _, s := range []string{"", "\u0085x\u2028y\u2029z\u0080\u009f\u00a0", "\ufb00\ufb06\ufb07\ufaff", "\xc2", "\xe2\x80", "\xef\xac",
+	for _, s := range []string{"", "\u0085x\u2028y\u2029z\u0080\u009f\u00a0", "\u0081\u008d\u008f\u0090\u009d\u0092", "\ufb00\ufb06\ufb07\ufaff", "\xc2", "\xe2\x80", "\xef\xac",
 		"\xed\xa0\x80", "\xf4\x90\x80\x80", "\xc0\x80", "\uFFFD\xff", "caf\u00e9 \u03bb\u03cc\u03b3\u03bf\u03c2\r\n\v\f\x01\x7f"} {
 		for i := 0; i <= len(s); i++ {
 			check([]byte(s[i:]))
 		}
 	}
-	const pool = "ab \r\n\t\x01\x7f\x80\x85\x9f\xa0\xa8\xa9\xac\xbf\xc2\xc3\xdf\xe0\xe1\xe2\xec\xee\xef\xed\xf0\xf4\x90\xff"
+	const pool = "ab \r\n\t\x01\x7f\x80\x81\x85\x92\x9d\x9f\xa0\xa8\xa9\xac\xbf\xc2\xc3\xdf\xe0\xe1\xe2\xec\xee\xef\xed\xf0\xf4\x90\xff"
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 100000 {
 		b := make([]byte, r.IntN(24))
@@ -274,10 +297,10 @@ func FuzzAppendAsByRunes(f *testing.F) {
 		if lig {
 			fl = Ligatures
 		}
-		got, gn := Append(nil, b, fl)
+		got, gn := AppendCounts(nil, b, fl)
 		want, wn := appendByRunes(nil, b, fl)
 		if string(got) != string(want) || gn != wn {
-			t.Fatalf("Append(%q, %d) = %q %d, want %q %d", b, fl, got, gn, want, wn)
+			t.Fatalf("AppendCounts(%q, %d) = %q %+v, want %q %+v", b, fl, got, gn, want, wn)
 		}
 	})
 }

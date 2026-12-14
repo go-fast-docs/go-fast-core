@@ -182,17 +182,18 @@ func TestDisplay(t *testing.T) {
 	}
 }
 
-// Next line, line and paragraph separators and line tabulation are line
-// ends: collapsed with other white space, kept as line feeds by Keep.
+// Line and paragraph separators and line tabulation are line ends:
+// collapsed with other white space, kept as line feeds by Keep. (U+0085
+// is not one: TestU0085IsTheEllipsis.)
 func TestUnicodeLineEnds(t *testing.T) {
-	ends := "\v" + string(rune(0x85)) + string(rune(0x2028)) + string(rune(0x2029))
+	ends := "\v" + string(rune(0x2028)) + string(rune(0x2029))
 	var b Builder
 	b.AppendString("a"+ends+"b", Collapse)
 	if text, _, _ := b.Finish(); text != "a b" || b.Removed != 0 {
 		t.Errorf("collapse %q, removed %d", text, b.Removed)
 	}
 	b.AppendString("a"+ends+"b", Keep)
-	if text, _, _ := b.Finish(); text != "a\n\n\n\nb" {
+	if text, _, _ := b.Finish(); text != "a\n\n\nb" {
 		t.Errorf("keep %q", text)
 	}
 	// A lead byte that starts no such character is text.
@@ -206,9 +207,9 @@ func TestUnicodeLineEnds(t *testing.T) {
 // the white space before it: it is still collapsed with what follows,
 // and taken by a line break.
 func TestEmptiedRun(t *testing.T) {
-	c1 := string(rune(0x96))
+	del := "\x7f"
 	var b Builder
-	b.AppendString("a "+c1+" b", Collapse)
+	b.AppendString("a "+del+" b", Collapse)
 	b.AppendString(" \x01", Collapse)
 	b.LineBreak()
 	b.AppendString("c", Collapse)
@@ -308,7 +309,7 @@ func TestRandom(t *testing.T) {
 var letters = []string{"a", "b", string(rune(0xE9)), string(rune(0x20AC)), string(rune(0x1F600))}
 
 // controls are removed by cleaning: they are no letters of a span.
-var controls = []string{"\x01", string(rune(0x96)), "a\x02b"}
+var controls = []string{"\x01", "\x7f", "a\x02b"}
 
 // spaces are white space: what the builder collapses or keeps (space,
 // tab, line ends), and what it writes as text but is white space at the
@@ -339,7 +340,7 @@ func randomBlock(r *rand.Rand, seed int) string {
 			c := controls[r.IntN(len(controls))]
 			b.AppendString(c, m)
 			kept := strings.Map(func(c rune) rune {
-				if c < 0x20 || c >= 0x80 && c < 0xA0 {
+				if c < 0x20 || c == 0x7F {
 					return -1
 				}
 				return c
