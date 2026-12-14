@@ -295,7 +295,17 @@ func printable(b []byte) int {
 // characters. It is for
 // part names, content types, addresses and error text, which a file
 // controls as much as it controls its content.
-func Label(s string) string { return bounded(s, MaxLabel) }
+//
+// The bound is on the bytes of the result: Label returns no more than
+// MaxLabel bytes, whatever cleaning writes in place of what it read (a
+// code point from U+0080 to U+009F as a character of three bytes, a byte
+// that is no character as U+FFFD). No more than MaxLabel bytes of s are
+// read, so that the work is bounded too: a name that begins with control
+// characters, which are removed, is the shorter for them.
+func Label(s string) string {
+	v, _ := bounded(s, MaxLabel)
+	return v
+}
 
 // MaxAddress bounds an address. Addresses run longer than names: one with
 // a query or a token in it is often over a thousand bytes, and one cut
@@ -308,25 +318,29 @@ const maxAddress = MaxAddress
 // for the length addresses have. A caller that puts an address into the
 // document counts it against the text the document may hold, since one
 // address may be linked to any number of times.
-func Address(s string) string { return bounded(s, maxAddress) }
+func Address(s string) string {
+	v, _ := bounded(s, maxAddress)
+	return v
+}
 
 // LabelCut is Label that also reports whether the bound left out
 // anything but white space.
-func LabelCut(s string) (string, bool) { return Bounded(s, MaxLabel) }
+func LabelCut(s string) (string, bool) { return bounded(s, MaxLabel) }
 
 // AddressCut is Address that also reports whether the bound left out
 // anything but white space.
-func AddressCut(s string) (string, bool) { return Bounded(s, maxAddress) }
+func AddressCut(s string) (string, bool) { return bounded(s, maxAddress) }
 
 // Bounded is Label with a bound of the caller's, for values that are
-// content and so run longer than names. It reports whether the bound left
-// out anything but white space.
-func Bounded(s string, limit int) (string, bool) {
-	cut := len(s) > limit && strings.TrimSpace(s[limit:]) != ""
-	return bounded(s, limit), cut
-}
+// content and so run longer than names: the result is no more than limit
+// bytes (none for a limit below 1), and no character is split. It
+// reports whether the bound left out anything but white space: anything
+// that cleaning without a bound would have given. Control characters
+// that cleaning removes are not something left out.
+func Bounded(s string, limit int) (string, bool) { return bounded(s, limit) }
 
-func bounded(s string, limit int) string {
+func bounded(s string, limit int) (string, bool) {
+	limit = max(limit, 0)
 	plain := len(s) <= limit
 	for i := 0; plain && i < len(s); i++ {
 		if c := s[i]; c >= 0x80 || c < 0x20 || c == 0x7F {
@@ -334,12 +348,24 @@ func bounded(s string, limit int) string {
 		}
 	}
 	if plain {
-		return strings.TrimSpace(s)
+		return strings.TrimSpace(s), false
 	}
+	cut := false
 	if len(s) > limit {
-		s = charset.CutUTF8(s, limit) // so that no character is split
+		head := charset.CutUTF8(s, limit) // so that no character is split
+		cut = leftOut(s[len(head):])
+		s = head
 	}
 	out, _ := String([]byte(s), Trim)
+	if len(out) > limit {
+		// What cleaning wrote is longer than what it read: a code point
+		// from U+0080 to U+009F read as a character of three bytes, a
+		// byte that is no character written as U+FFFD. The bound is on
+		// the result. out is trimmed, so what is cut here is not white
+		// space alone.
+		out = strings.TrimRightFunc(charset.CutUTF8(out, limit), unicode.IsSpace)
+		cut = true
+	}
 	if strings.ContainsAny(out, "\n\t") {
 		// What is left of the controls: each line end and tab a space.
 		// Other white space is kept as the file states it, as it is in a
@@ -351,7 +377,32 @@ func bounded(s string, limit int) string {
 			return r
 		}, out)
 	}
-	return out
+	return out, cut
+}
+
+// leftOut reports whether cleaning gives anything but white space for
+// tail, the end of a value that a bound leaves out: a character that is
+// not white space and not a control character cleaning removes. A code
+// point from U+0080 to U+009F is one (it is read as a windows-1252
+// character, none of them white space, or written as U+FFFD), and so is
+// a byte that is no character (U+FFFD).
+func leftOut(tail string) bool {
+	for i := 0; i < len(tail); {
+		c := tail[i]
+		if c < 0x80 {
+			if c > 0x20 && c != 0x7F {
+				return true
+			}
+			i++
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(tail[i:])
+		if (r == utf8.RuneError && n == 1) || r <= 0x9F || !unicode.IsSpace(r) {
+			return true
+		}
+		i += n
+	}
+	return false
 }
 
 // Name is Label for a name that is text to be read, such as the name of

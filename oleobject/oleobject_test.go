@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core/cfb"
 	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
@@ -201,11 +202,24 @@ func TestOLE1(t *testing.T) {
 	}
 }
 
+// A name of bytes that are written longer than they are read (0x81,
+// which windows-1252 leaves undefined, is U+FFFD, three bytes; 0x80 is
+// the euro sign) is cut to the bound of a label, and said to be cut.
+func TestUnpackageNameWithinItsBound(t *testing.T) {
+	for _, c := range []string{"\x81", "\x80", "\x85"} {
+		name, file, cut, ok := Unpackage(packaged(strings.Repeat(c, 3000), `C:\notes.txt`, []byte("notes")))
+		if !ok || string(file) != "notes" || !cut || len(name) != clean.MaxLabel-clean.MaxLabel%3 || !utf8.ValidString(name) {
+			t.Errorf("%q: ok %v, file %q, cut %v, a name of %d bytes", c, ok, file, cut, len(name))
+		}
+	}
+}
+
 // Any bytes as a stream, and as OLE1 data: no panic, and what is read
 // lies within what was given.
 func FuzzObject(f *testing.F) {
 	f.Add(stream(packaged("notes.txt", `C:\notes.txt`, []byte("notes"))))
 	f.Add([]byte{2, 0, 0, 0, 0, 0, 3, 0, 0xff, 0xff, 0xff, 0xff})
+	f.Add(packaged(strings.Repeat("\x81", 3000), `C:\notes.txt`, []byte("notes")))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if name, file, _, ok := Unpackage(b); ok && (len(file) > len(b) || len(name) > clean.MaxLabel) {
 			t.Fatal("out of bounds")

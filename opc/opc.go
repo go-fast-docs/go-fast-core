@@ -371,7 +371,11 @@ func (p *Package) Label(s string) string {
 		if p.cutNames == nil {
 			p.cutNames = map[string]int64{}
 		}
-		p.cutNames[s] = int64(max(len(strings.TrimSpace(s))-clean.MaxLabel, 1))
+		// The bytes left out are those of the name as it is written
+		// with no bound, which may be more than the name read holds (a
+		// code point from U+0080 to U+009F is written a byte longer).
+		whole, _ := clean.Bounded(s, 3*len(s))
+		p.cutNames[s] = int64(max(len(whole)-len(v), 1))
 		p.cutMu.Unlock()
 	}
 	return v

@@ -746,7 +746,7 @@ func TestSharedCodesAreDistinct(t *testing.T) {
 		WarnHeadingLevelClamped, WarnImageUnsupportedEncoding, WarnInputRepaired, WarnInputActiveContent,
 		WarnInputExternalReference, WarnInputAmbiguous, WarnLimitExceeded, WarnChildNotExtracted, WarnChildUnsupported,
 		WarnChildEncrypted, WarnChildFailed, WarnWarningsOmitted,
-		WarnTextControlCharactersRemoved, WarnTextC1ReadAsWindows1252, WarnTextEncodingDetected, WarnInputUnreadContent, WarnInputStreamDamaged,
+		WarnTextControlCharactersRemoved, WarnTextC1ReadAsWindows1252, WarnTextNumberingFormatUnknown, WarnTextEncodingDetected, WarnInputUnreadContent, WarnInputStreamDamaged,
 		WarnInputDecrypted, WarnTableRegionSplit, WarnTableFormulaNoValue,
 	}
 	seen := map[string]bool{}

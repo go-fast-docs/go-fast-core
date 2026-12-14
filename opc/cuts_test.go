@@ -29,6 +29,21 @@ func TestLabelCutNames(t *testing.T) {
 	}
 }
 
+// A name that is written longer than it is read (U+0080 is the euro
+// sign, three bytes for two) is cut to the bound as written, and the
+// bytes left out are counted as written: 3,000 euro signs are 9,000
+// bytes, of which 4,095 are kept.
+func TestLabelCutNamesAsWritten(t *testing.T) {
+	p := open(t, zipOf(t, zm{name: "a.xml", body: "<a/>"}), noLimits)
+	got := p.Label(strings.Repeat("\u0080", 3000))
+	if want := strings.Repeat("\u20ac", clean.MaxLabel/3); got != want {
+		t.Fatalf("Label kept %d bytes, want %d", len(got), len(want))
+	}
+	if n, b := p.CutNames(); n != 1 || b != 9000-4095 {
+		t.Errorf("CutNames = %d %d, want 1 %d", n, b, 9000-4095)
+	}
+}
+
 // An external target longer than an address is kept to is cut and
 // counted, once for its relationships part however often it is read.
 func TestCutTargets(t *testing.T) {

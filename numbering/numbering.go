@@ -32,7 +32,9 @@ type Level struct {
 	// gives it: decimal, decimalZero, upperRoman, lowerRoman,
 	// upperLetter, lowerLetter, ordinal, cardinalText, ordinalText,
 	// decimalEnclosedCircle, chicago, bullet, none. A format not known
-	// here is written in decimal (FormatNumber).
+	// here (Known) is written in decimal (FormatNumber), and Counter
+	// says of each label which of its numbers were (Counter.Unknown,
+	// Counter.LastUnknown).
 	Format string
 	// Text is the label's template: "%1.%2." gives the numbers of levels
 	// 1 and 2 with the characters between; for a bullet, its character.
@@ -176,8 +178,29 @@ type counter struct {
 // Counter is the numbering state of a document while it is read: the
 // zero value starts every list at its start.
 type Counter struct {
+	// Unknown, where it is set, counts each number Next writes in
+	// decimal because its format is not known (Known), under the
+	// format's name: the numbers of every label Next returns. A library
+	// that then does not give a label takes its numbers back
+	// (LastUnknown, UnknownFormats.Add). Several Counters may count in
+	// one UnknownFormats, not at the same time.
+	Unknown *UnknownFormats
+
 	counters map[int]*counter         // by definition
 	applied  map[int]*[MaxLevels]bool // by instance: start overrides already used
+	last     []string                 // formats not known in the last label
+}
+
+// LastUnknown returns the formats not known (Known) of the numbers in
+// the label the last call of Next returned, one for each number written
+// in decimal in its place, in the order of the label: nil for a label
+// with none, which is nearly every label. It is valid until the next
+// call of Next.
+func (c *Counter) LastUnknown() []string {
+	if len(c.last) == 0 {
+		return nil
+	}
+	return c.last
 }
 
 // Next advances the list for a paragraph of instance numID at level ilvl
@@ -191,6 +214,7 @@ type Counter struct {
 // after a higher level as its Restart says. A level not yet used shows
 // its first value in a deeper level's label.
 func (c *Counter) Next(n *Lists, numID, ilvl int) (marker string, ordered, ok bool) {
+	c.last = c.last[:0]
 	lv, inst, defID := n.level(numID, ilvl)
 	if lv == nil {
 		return "", false, false
@@ -260,6 +284,12 @@ func (c *Counter) Next(n *Lists, numID, ilvl int) (marker string, ordered, ok bo
 			format = "decimal"
 		}
 		sb.WriteString(FormatNumberIn(v, format, n.Language))
+		if !Known(format) {
+			c.last = append(c.last, format)
+			if c.Unknown != nil {
+				c.Unknown.Add(format, 1)
+			}
+		}
 	}
 	return strings.TrimSpace(sb.String()), ordered, true
 }
@@ -274,7 +304,10 @@ func FormatNumber(v int, format string) string {
 // (Level.Format), in the language lang, as the file tags it ("fr-FR"). A
 // format it does not know, or a value the format cannot write (a Roman
 // numeral past 3,999), is written in decimal, which keeps the value if not
-// its look; bullet and none write nothing.
+// its look; bullet and none write nothing. Known says whether it knows a
+// format, and a library that gives a number written in decimal in place
+// of a format not known says so
+// (gofastcore.WarnTextNumberingFormatUnknown, UnknownFormats).
 //
 // The language is that of ordinal, cardinalText and ordinalText, the
 // formats made of a language's words or suffixes (ECMA-376 Part 1,
