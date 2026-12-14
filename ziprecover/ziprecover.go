@@ -267,8 +267,13 @@ scan:
 		whole := true
 		next := size
 		switch {
-		case m.compressed == 1<<32-1 || m.actual == 1<<32-1:
-			break scan // sizes of the 64-bit kind: the file would be too large
+		case m.flags&flagDescriptor == 0 && (m.compressed == 1<<32-1 || m.actual == 1<<32-1):
+			// Sizes of the 64-bit kind, which stand in the header's extra
+			// field: the file would be too large. A header that says so
+			// and also that the sizes follow the data, as LibreOffice
+			// writes every member whose length it does not know yet, is
+			// read as any other whose sizes follow: they are found below.
+			break scan
 		case m.flags&flagDescriptor == 0:
 			// The header says how long the member is.
 			if next = data + int64(m.compressed); next > size {

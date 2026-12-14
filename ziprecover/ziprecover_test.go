@@ -434,6 +434,12 @@ func FuzzRecover(f *testing.F) {
 			{"e", nil, true, desc},
 			{"b", []byte(long[:100]), false, 0},
 		}))
+		// The same behind headers that give their sizes as 0xFFFFFFFF.
+		f.Add(writeCutHeaders([]written{
+			{"a", []byte(long[:100]), false, desc},
+			{"s", []byte("stored, its sizes after it"), true, desc},
+			{"e", nil, true, desc},
+		}, true))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		lim := Limits{MaxDecodedBytes: 1 << 20, MaxMembers: 64}

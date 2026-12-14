@@ -26,7 +26,13 @@ type written struct {
 // member with a descriptor has the flag for it and no sizes in its header,
 // and one with a descriptor of the 64-bit kind needs version 45, as .NET
 // writes them.
-func writeCut(members []written) []byte {
+func writeCut(members []written) []byte { return writeCutHeaders(members, false) }
+
+// writeCutHeaders is writeCut, and with marked, the header of each member
+// with a descriptor gives both sizes as 0xFFFFFFFF, with an extra field of
+// the 64-bit kind that holds zeros, as LibreOffice writes a member whose
+// length it does not know when it writes the header.
+func writeCutHeaders(members []written, marked bool) []byte {
 	var b []byte
 	le := binary.LittleEndian
 	for _, m := range members {
@@ -52,16 +58,24 @@ func writeCut(members []written) []byte {
 		b = le.AppendUint16(b, method)
 		b = le.AppendUint16(b, 0)    // time
 		b = le.AppendUint16(b, 0x21) // date
-		if m.desc != 0 {
+		var extra []byte
+		switch {
+		case m.desc != 0 && marked:
+			b = le.AppendUint32(b, 0)
+			b = le.AppendUint32(b, 1<<32-1)
+			b = le.AppendUint32(b, 1<<32-1)
+			extra = append(le.AppendUint16(le.AppendUint16(nil, 1), 16), make([]byte, 16)...)
+		case m.desc != 0:
 			b = append(b, make([]byte, 12)...)
-		} else {
+		default:
 			b = le.AppendUint32(b, sum)
 			b = le.AppendUint32(b, uint32(len(body)))
 			b = le.AppendUint32(b, uint32(len(m.data)))
 		}
 		b = le.AppendUint16(b, uint16(len(m.name)))
-		b = le.AppendUint16(b, 0)
+		b = le.AppendUint16(b, uint16(len(extra)))
 		b = append(b, m.name...)
+		b = append(b, extra...)
 		b = append(b, body...)
 		if m.desc == 16 || m.desc == 24 {
 			b = le.AppendUint32(b, sigDescriptor)
@@ -267,5 +281,85 @@ func TestStoredMembersShareReads(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A header that gives its sizes as 0xFFFFFFFF, with an extra field of the
+// 64-bit kind, and also says that the sizes follow the data, as
+// LibreOffice writes every member whose length it does not know yet, is
+// read as any member whose sizes follow it, stored or deflated, with each
+// form of the descriptor: it ended the recovery, so that a cut document
+// LibreOffice wrote so was left with its mimetype alone.
+func TestMarkedSizesFollowTheData(t *testing.T) {
+	text := bytes.Repeat([]byte("member text "), 40)
+	picture := bytes.Repeat([]byte{0xFF, 0xD8, 'j'}, 300)
+	for _, desc := range []int{24, 20, 16, 12} {
+		members := []written{
+			{"mimetype", []byte("application/vnd.oasis.opendocument.text"), true, 0},
+			{"Configurations2/", nil, true, desc},
+			{"content.xml", text, false, desc},
+			{"Thumbnails/thumbnail.png", picture, true, desc},
+			{"empty.xml", nil, false, desc},
+			{"styles.xml", text, false, desc},
+			{"last.bin", []byte("stored, its sizes in its header"), true, 0},
+		}
+		whole := writeCutHeaders(members, true)
+		wholeMembers(t, fmt.Sprintf("marked headers, descriptors of %d", desc), whole, members)
+
+		// The file ends inside a member with such a header: it is named
+		// as broken off, and the members before it are whole. (A
+		// deflated member whose data is whole is whole, whatever is left
+		// of its descriptor.)
+		for i, name := range []string{"content.xml", "Thumbnails/thumbnail.png"} {
+			upTo := 3 + i
+			start := len(writeCutHeaders(members[:upTo-1], true))
+			end := len(writeCutHeaders(members[:upTo], true))
+			for _, at := range []int{start + 30 + len(name) + 20 + (end-start-30-len(name)-20-desc)/2, end - 1} {
+				what := fmt.Sprintf("marked headers, descriptors of %d, cut at %d in %s (%d to %d)", desc, at, name, start, end)
+				rec, got, _, err := bothWays(t, whole[:at], Limits{})
+				if name == "content.xml" && at == end-1 {
+					if g := got[name]; err != nil || rec == nil || rec.Members != upTo || rec.Cut != "" || g.err != nil || g.data != string(text) {
+						t.Errorf("%s: %+v, %v, want %d whole members", what, rec, err, upTo)
+					}
+					continue
+				}
+				if err != nil || rec == nil || rec.Members != upTo || rec.Cut != name {
+					t.Errorf("%s: %+v, %v, want %d members and %s broken off", what, rec, err, upTo, name)
+					continue
+				}
+				for _, m := range members[:upTo-1] {
+					if g := got[m.name]; g.err != nil || g.data != string(m.data) {
+						t.Errorf("%s: member %s: %d bytes of %d, %v", what, m.name, len(g.data), len(m.data), g.err)
+					}
+				}
+				if g := got[name]; g.err == nil {
+					t.Errorf("%s: %s read to its end without an error, %d bytes", what, name, len(g.data))
+				}
+			}
+		}
+	}
+}
+
+// A header that gives its sizes as 0xFFFFFFFF and does not say that they
+// follow the data still ends the recovery there, with the members before
+// it: its sizes stand in its extra field, and the file would be too large.
+func TestMarkedSizesInTheHeader(t *testing.T) {
+	text := bytes.Repeat([]byte("member text "), 40)
+	members := []written{
+		{"a.txt", text, false, 0},
+		{"b.txt", text, false, 0},
+		{"large.bin", []byte("stored"), true, 24},
+		{"c.txt", text, false, 0},
+	}
+	data := writeCutHeaders(members, true)
+	// The third header without the flag for a descriptor.
+	at := len(writeCutHeaders(members[:2], true))
+	if binary.LittleEndian.Uint16(data[at+6:]) != flagDescriptor {
+		t.Fatal("not the header's flags")
+	}
+	binary.LittleEndian.PutUint16(data[at+6:], 0)
+	rec, got, _, err := bothWays(t, data, Limits{})
+	if err != nil || rec == nil || rec.Members != 2 || rec.Cut != "" || got["a.txt"].data != string(text) || got["b.txt"].data != string(text) {
+		t.Errorf("%+v, %v, want the 2 members before it and none broken off", rec, err)
 	}
 }
