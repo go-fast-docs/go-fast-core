@@ -199,7 +199,8 @@ type Limits struct {
 	// MaxTextBytes bounds the text a document holds: the text of its
 	// blocks and the cells of its tables, each counted as often as it
 	// occurs, in the document and the documents embedded in it together,
-	// and BlockCost for every block and CellCost for every cell besides.
+	// and BlockCost for every block, RowCost for every row of a table
+	// and CellCost for every cell besides.
 	// It is the defense against a small file that says a long text many
 	// times over (one string that every cell of a sheet refers to, a
 	// form drawn on every page), which the decompression limit does not
@@ -231,18 +232,36 @@ const DefaultMaxDepth = 4
 // and a half words.
 const DefaultMaxTextBytes = 256 << 20
 
-// BlockCost and CellCost are what a block, and a cell of a table, take
-// from the text budget (Limits.MaxTextBytes) beyond their text. A file
-// decides how many blocks and cells there are as freely as it decides how
-// long a string is: a PDF page that draws one image a hundred thousand
-// times needs six bytes of content for each, and a sheet can have a grid
-// of empty cells. BlockCost is about what a block takes written down with
-// no text (in the PDF corpus, a document's JSON is 157 bytes a block
-// beyond its text); CellCost is what a cell takes in memory, more than it
-// takes in JSON. At the default limit a document has at most two million
-// blocks.
+// BlockCost, RowCost and CellCost are what a block, a row of a table and
+// a cell of a table take from the text budget (Limits.MaxTextBytes)
+// beyond their text: a table takes BlockCost, RowCost for each of its
+// rows, CellCost for each of its cells and the bytes of its text. A file
+// decides how many blocks, rows and cells there are as freely as it
+// decides how long a string is: a PDF page that draws one image a hundred
+// thousand times needs six bytes of content for each, a sheet can have a
+// grid of empty cells, and a table can have rows of one empty cell, or of
+// none. BlockCost is about what a block takes written down with no text
+// (in the PDF corpus, a document's JSON is 157 bytes a block beyond its
+// text); CellCost is what a cell takes in memory, more than it takes in
+// JSON.
+//
+// RowCost is for what a row takes in memory besides its cells: 24 bytes
+// for the row itself and, in a table that records where each row is in
+// the source (Table.RowLocs), 144 for that, 168 together, and more while
+// the table grows, when what holds its rows is copied to something
+// larger and the old is not yet collected. With RowCost, a reader that
+// keeps nothing of its own held at most 12 bytes for each byte it took
+// from the budget, in a table of rows with no cell, the worst there is
+// (measured, limittest.CheckRows): three quarters of the 16 a library's
+// limit test allows, and what a reader holds of a row while it reads
+// comes on top. With CellCost alone, a row of one empty cell took 16
+// bytes and held 184 at rest, 470 to 588 while the table grew, and a row
+// with no cell took nothing.
+//
+// At the default limit a document has at most two million blocks.
 const (
 	BlockCost = 128
+	RowCost   = 48
 	CellCost  = 16
 )
 
