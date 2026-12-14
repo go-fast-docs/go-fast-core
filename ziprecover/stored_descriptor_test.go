@@ -213,3 +213,59 @@ func TestStoredCutInside(t *testing.T) {
 		}
 	}
 }
+
+// manyStored is a cut archive of n stored members whose sizes follow
+// their data, each of about size bytes that are one place after another
+// that looks like its descriptor and is followed by a header's signature,
+// none with the right CRC-32.
+func manyStored(n, size, desc int) ([]written, []byte) {
+	le := binary.LittleEndian
+	members := make([]written, 0, n)
+	for j := range n {
+		var d []byte
+		for len(d)+desc+4 <= size {
+			k := uint64(len(d))
+			if desc == 16 || desc == 24 {
+				d = le.AppendUint32(d, sigDescriptor)
+			}
+			d = le.AppendUint32(d, 0xdeadbeef)
+			if desc >= 20 {
+				d = le.AppendUint64(le.AppendUint64(d, k), k)
+			} else {
+				d = le.AppendUint32(le.AppendUint32(d, uint32(k)), uint32(k))
+			}
+			d = le.AppendUint32(d, sigLocal)
+		}
+		members = append(members, written{fmt.Sprintf("m%05d", j), d, true, desc})
+	}
+	return members, writeCut(members)
+}
+
+// Many stored members whose sizes follow their data are found reading
+// the file a few times over, however many they are and however many
+// places in them look like a descriptor: each was searched in a read of
+// 64 KiB of its own, 2,000 members of 100 bytes in 386 times the file's
+// size, the reading growing with the square of the number of members up
+// to a file of 64 KiB and by 64 KiB a member from there on.
+func TestStoredMembersShareReads(t *testing.T) {
+	for _, desc := range []int{16, 12, 24, 20} {
+		for _, size := range []int{0, 100, 2000} {
+			for _, n := range []int{1000, 2000} {
+				members, data := manyStored(n, size, desc)
+				r := &countingReader{r: bytes.NewReader(data)}
+				zr, rec, err := Open(r, int64(len(data)), Limits{})
+				if err != nil || rec == nil || rec.Members != n || rec.Cut != "" || len(zr.File) != n {
+					t.Fatalf("%d members of %d bytes, descriptors of %d: %+v, %v", n, size, desc, rec, err)
+				}
+				// The headers and names, the search and the CRC-32, and
+				// archive/zip's reading of the directory made for them.
+				if got := r.n.Load(); got > 4*int64(len(data)) {
+					t.Errorf("%d members of %d bytes, descriptors of %d: %d bytes read for a file of %d", n, size, desc, got, len(data))
+				}
+				if n == 1000 && size == 100 {
+					wholeMembers(t, fmt.Sprintf("%d members of %d bytes, descriptors of %d", n, size, desc), data, members)
+				}
+			}
+		}
+	}
+}

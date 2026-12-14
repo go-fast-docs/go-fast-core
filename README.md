@@ -543,7 +543,7 @@ Package `ziprecover` (`github.com/go-fast-docs/go-fast-core/ziprecover`) opens a
 - **A zip stored inside a cut archive.** `archive/zip` alone would read that zip's directory as the file's own, so `Open` checks that the directory lists the member at the file's first byte, and recovers the file if it does not.
 - **Names** are the caller's to clean: an archive whose names archive/zip calls insecure (with `GODEBUG=zipinsecurepath=0`) is read whole, not recovered, and one cut short is recovered as any other, its names as they are.
 - **Bounds:** `Limits.MaxMembers`, the members recovery finds (`ErrTooManyMembers`; a sound archive's members are the caller's to count), and `Limits.MaxDecodedBytes`, the decompression done to find member ends (`ErrBudget`). Files of 4 GiB or more are not recovered, as a directory of the plain kind cannot describe them.
-- **Speed and memory.** A file of up to 32 MiB is read into memory once to find member ends with `inflate`; a larger one is read from the file with `compress/flate`.
+- **Speed and memory.** A file of up to 32 MiB is read into memory once to find member ends with `inflate`; a larger one is read from the file with `compress/flate`. The end of a stored member whose sizes follow its data is searched in reads of 64 KiB that are kept from one member to the next, so many such members are found reading the file a few times over (2,000 of 100 bytes: 2.1 times its size), not in a read of 64 KiB each.
 
 It was go-fast-ooxml's recovery, which go-fast-odf had copied.
 - **Compared with that code** on 12,103 ODF, OOXML and EPUB files, each cut at 13 places (156,442 cuts), it finds the same members, sizes, CRC-32s and contents, with three exceptions:
