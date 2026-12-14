@@ -8,6 +8,7 @@
 . FuzzDocumentJSON
 . FuzzJSONMatchesEncodingJSON
 . FuzzPathOK
+. FuzzPathEscape
 ./clean FuzzAppendAsByRunes
 ./numfmt FuzzNumFmt
 ./numfmt FuzzWhole
