@@ -71,6 +71,21 @@ const (
 	// where U+FFFD stands a character is missing. Every extractor raises
 	// it, once per part or document with the counts.
 	WarnTextC1ReadAsWindows1252 = "text.c1_read_as_windows_1252"
+	// WarnTextNumberingFormatUnknown: numbers of labels (of list items,
+	// of headings, of notes) are in a numbering format the extractor
+	// does not know, and were written in decimal: the label of the third
+	// item of a list numbered in Hebrew letters is "3." and not the
+	// third letter. No number is missing and each has its value; what
+	// differs is how it is written, so a label is not the one the
+	// document shows. The message says how many numbers and names each
+	// format as the file names it, worded by
+	// numbering.UnknownFormats.Message; numbering.Known says whether a
+	// format is known, and numbering.UnknownFormats counts. Only the
+	// numbers of labels given are counted. Severity warning: the text of
+	// the label is present but not as written. Every extractor that
+	// writes such a number raises it, once per part or document with the
+	// counts.
+	WarnTextNumberingFormatUnknown = "text.numbering_format_unknown"
 	// WarnTextEncodingDetected: the input declares no character encoding
 	// and is not valid UTF-8; it was read in the encoding its bytes were
 	// recognised as, which the message names, with how to give one
