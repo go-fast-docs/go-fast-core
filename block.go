@@ -284,6 +284,12 @@ const (
 	// when Options.UnusedMasters asks for it. What a master puts on a
 	// slide that uses it is given on that slide, not stored.
 	StoredMaster = "master"
+	// StoredOutsideParts: the text a multipart message body holds outside
+	// its parts, its preamble before the first part and its epilogue after
+	// the last, which no mail program shows (a NoteMIMEPreamble or
+	// NoteMIMEEpilogue note). The note keeps its type and stays where it
+	// stands.
+	StoredOutsideParts = "outside_parts"
 )
 
 var storedKindNames = []string{
@@ -291,6 +297,7 @@ var storedKindNames = []string{
 	StoredFieldCode, StoredMacro, StoredMarkupComment, StoredFormField, StoredAfterEnd,
 	StoredManifestItem, StoredStylesheet, StoredCustomProperty, StoredStructuredData,
 	StoredBuildingBlock, StoredElementData, StoredShapeData, StoredLinkedData, StoredMaster,
+	StoredOutsideParts,
 }
 
 // StoredKindNames returns every value of Attrs[AttrStored], for a command
@@ -351,7 +358,9 @@ const (
 	NoteHeaders = "headers"
 	// NoteMIMEPreamble and NoteMIMEEpilogue: the text of a multipart
 	// message body before its first part and after its last, which no mail
-	// program shows. No Display reason: the format declares none.
+	// program shows. No Display reason: the format declares none. It is
+	// stored data: marked StoredOutsideParts, so the renderers leave it
+	// out unless asked.
 	NoteMIMEPreamble = "mime_preamble"
 	NoteMIMEEpilogue = "mime_epilogue"
 )
