@@ -248,11 +248,12 @@ const DefaultMaxTextBytes = 256 << 20
 // text); CellCost is what a cell takes in memory, more than it takes in
 // JSON.
 //
-// RowCost is for what a row takes in memory besides its cells: 24 bytes
-// for the row itself and, in a table that records where each row is in
-// the source (Table.RowLocs), 144 for that, 168 together, and more while
-// the table grows, when what holds its rows is copied to something
-// larger and the old is not yet collected. With RowCost, a reader that
+// RowCost is for what a row takes in memory besides its cells: on a
+// 64-bit system (less on a 32-bit one), 24 bytes for the row itself
+// and, in a table that records where each row is in the source
+// (Table.RowLocs), 144 for that, 168 together, and more while the
+// table grows, when what holds its rows is copied to something larger
+// and the old is not yet collected. With RowCost, a reader that
 // keeps nothing of its own held at most 12 bytes for each byte it took
 // from the budget, in a table of rows with no cell, the worst there is
 // (measured, limittest.CheckRows): three quarters of the 16 a library's
@@ -262,14 +263,16 @@ const DefaultMaxTextBytes = 256 << 20
 // with no cell took nothing.
 //
 // DetailCost is for what a cell's detail takes in memory besides its
-// strings: 72 bytes (CellDetail), and more while the table grows. A
+// strings: 72 bytes (CellDetail) on a 64-bit system, and more while the
+// table grows. A
 // detail may have no string at all: a cell that stores a number has its
 // type and nothing else. With the strings alone, a reader that keeps
 // nothing of its own held up to 17.6 bytes for each byte it took, in
 // rows of 8 and of 64 cells that each have such a detail: 94% of what a
 // library's limit test allows under a limit of 16 MiB, and past the 16
-// times. DetailCost is a third of the 72, as RowCost is of what a row
-// holds; with it the same tables held at most 9.2 bytes for each byte
+// times. DetailCost is a third of the 72, near the share RowCost is of
+// the 168 a row holds with its location (48, two sevenths); with it the
+// same tables held at most 9.2 bytes for each byte
 // taken and 48% of what the test allows (measured,
 // limittest.CheckDetails). What a table records of the display of its
 // cells (Table.Display) and its merged cells (Table.Merges) takes

@@ -53,14 +53,14 @@ const (
 // Factor and Base make Ceiling: a run under a byte limit may hold Factor
 // times the limit, plus Base for what a reader holds whatever the limit
 // (its buffers, tables and pools). What a limit lets a document keep
-// costs more than the bytes it counts: a block is 232 bytes besides its
-// text, and the collector, at the default settings Measure holds it
-// at, takes garbage back late. A document of paragraphs of 70 bytes,
-// compressed, held 228 MiB in go-fast-odf and 155 MiB in go-fast-ooxml
-// under a MaxDecodedBytes of 16 MiB, and 106 and 78 MiB under a
-// MaxTextBytes of 16 MiB, which charges BlockCost a block. A reader that
-// holds what the input stands for holds at least Ratio times the limit,
-// several times more than Factor.
+// costs more than the bytes it counts: a block is 248 bytes besides its
+// text on a 64-bit system, and the collector, at the default settings
+// Measure holds it at, takes garbage back late. A document of
+// paragraphs of 70 bytes, compressed, held 228 MiB in go-fast-odf and
+// 155 MiB in go-fast-ooxml under a MaxDecodedBytes of 16 MiB, and 106
+// and 78 MiB under a MaxTextBytes of 16 MiB, which charges BlockCost a
+// block. A reader that holds what the input stands for holds at least
+// Ratio times the limit, several times more than Factor.
 const (
 	Factor = 16
 	Base   = 32 << 20
