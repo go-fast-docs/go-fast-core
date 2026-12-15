@@ -15,7 +15,7 @@ import (
 // it occurs. The budget is what bounds that.
 //
 // An extractor gets the budget of the document it is reading from
-// WithTextBudget, takes from it BlockCost and the bytes of the text of every
+// WithTextBudgetFor, takes from it BlockCost and the bytes of the text of every
 // block, RowCost for every row of a table, CellCost and the bytes of
 // every table cell it produces, DetailCost and the bytes of the strings
 // of every cell's detail, and when Take reports false stops reading the
@@ -30,11 +30,11 @@ import (
 // part, so that the place of the cut does not depend on timing.
 //
 // The budget is the document's and its embedded documents' together. The
-// context WithTextBudget returns carries the budget; an extractor passes
-// that context to Options.ExtractChild, and the child's extractor, of
-// whatever library, gets from WithTextBudget a budget of its own that is
-// no larger than what its parent has left, and on Close takes what it
-// used from its parent. Embedded documents are extracted one after
+// context WithTextBudgetFor returns carries the budget; an extractor
+// passes that context to Options.ExtractChild, and the child's extractor,
+// of whatever library, gets from WithTextBudgetFor a budget of its own
+// that is no larger than what its parent has left, and on Close takes
+// what it used from its parent. Embedded documents are extracted one after
 // another, so what each may use does not depend on timing.
 //
 // A nil *TextBudget has no limit. A TextBudget is safe for concurrent
@@ -48,18 +48,36 @@ type TextBudget struct {
 
 type textBudgetKey struct{}
 
-// WithTextBudget returns the budget for one reading of a document, and
-// ctx carrying it. The budget is limits.MaxTextBytes (DefaultMaxTextBytes
-// if zero, none if negative), or what the document this one is embedded
-// in has left, if ctx carries that and it is less.
-func WithTextBudget(ctx context.Context, limits Limits) (context.Context, *TextBudget) {
-	b := &TextBudget{limit: ResolveLimit(limits.MaxTextBytes, DefaultMaxTextBytes)}
+// WithTextBudgetFor returns the budget for one reading of a document of
+// size bytes, and ctx carrying it. The budget is limits.TextLimit(size),
+// which grows with the size where the caller set no limit, or what the
+// document this one is embedded in has left, if ctx carries that and it
+// is less. So the limit of the outermost document holds for it and
+// everything embedded in it together, whatever the sizes of those: an
+// embedded document's own size only decides how much of what is left it
+// may take.
+//
+// size is the size given to the extractor (Extractor.Extract), the file's
+// as it is stored, compressed or encrypted as it may be; for an embedded
+// document, the number of its bytes. Where it is not known it is 0.
+func WithTextBudgetFor(ctx context.Context, limits Limits, size int64) (context.Context, *TextBudget) {
+	b := &TextBudget{limit: limits.TextLimit(size)}
 	if parent, ok := ctx.Value(textBudgetKey{}).(*TextBudget); ok && parent != nil {
 		b.parent = parent
 		b.limit = min(b.limit, max(parent.Left(), 0))
 	}
 	b.left.Store(b.limit)
 	return context.WithValue(ctx, textBudgetKey{}, b), b
+}
+
+// WithTextBudget is WithTextBudgetFor for a document whose size is not
+// known.
+//
+// Deprecated: the default limit grows with the size of the input, and
+// this gives that of an empty one, which cuts large files short. Use
+// WithTextBudgetFor.
+func WithTextBudget(ctx context.Context, limits Limits) (context.Context, *TextBudget) {
+	return WithTextBudgetFor(ctx, limits, 0)
 }
 
 // TextBudgetFrom returns the budget ctx carries, or nil.

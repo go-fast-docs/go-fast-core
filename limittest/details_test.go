@@ -16,7 +16,7 @@ import (
 // the link from a budget of limit.
 func detailReader(detailCost int, href string) func(r Rows, limit int64) ([]*gofastcore.Table, error) {
 	return func(r Rows, limit int64) ([]*gofastcore.Table, error) {
-		_, budget := gofastcore.WithTextBudget(context.Background(), gofastcore.Limits{MaxTextBytes: limit})
+		_, budget := gofastcore.WithTextBudgetFor(context.Background(), gofastcore.Limits{MaxTextBytes: limit}, 0)
 		defer budget.Close()
 		if !budget.Take(gofastcore.BlockCost) {
 			return nil, nil
