@@ -383,6 +383,7 @@ func checkJSON(t *testing.T, d *Document) {
 	}
 	for _, o := range jsonCases {
 		checkJSONByParts(t, d, o)
+		checkWriteJSON(t, d, &o)
 	}
 	want, wantErr := refMarshal(d)
 	got, gotErr := d.AppendJSON(nil, &JSONOptions{EscapeHTML: true})
@@ -390,6 +391,7 @@ func checkJSON(t *testing.T, d *Document) {
 	want, wantErr = refEncode(d, JSONOptions{})
 	got, gotErr = d.AppendJSON(nil, nil)
 	same("nil options", JSONOptions{}, got, gotErr, want, wantErr)
+	checkWriteJSON(t, d, nil)
 
 	for i := range d.Parts {
 		p := &d.Parts[i]

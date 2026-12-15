@@ -962,6 +962,107 @@ func TestTextBudget(t *testing.T) {
 	}
 }
 
+// The default limit on text grows with the size of the input: 256 MiB and
+// 8 times its bytes. A limit the caller sets is used as given.
+func TestTextLimit(t *testing.T) {
+	const base = 256 << 20
+	const most = math.MaxInt64
+	for _, c := range []struct {
+		limit, size, want int64
+	}{
+		{0, 0, base},
+		{0, 1, base + 8},
+		{0, 1 << 20, base + 8<<20},
+		{0, 100 << 20, base + 800<<20},
+		{0, 1 << 40, base + 8<<40},
+		// A size that is not known.
+		{0, -1, base},
+		{0, math.MinInt64, base},
+		// The last size whose limit an int64 holds, and those past it.
+		{0, (most - base) / 8, base + (most-base)/8*8},
+		{0, (most-base)/8 + 1, most},
+		{0, most / 8, most},
+		{0, most - 1, most},
+		{0, most, most},
+		// A limit the caller sets, whatever the size.
+		{1, 0, 1},
+		{1, 1 << 40, 1},
+		{base, 100 << 20, base},
+		{4 << 20, most, 4 << 20},
+		{most, 1, most},
+		{-1, 0, most},
+		{-1, 100 << 20, most},
+		{math.MinInt64, -1, most},
+	} {
+		limits := Limits{MaxTextBytes: c.limit}
+		if got := limits.TextLimit(c.size); got != c.want {
+			t.Errorf("limit %d, %d bytes: %d, want %d", c.limit, c.size, got, c.want)
+		}
+		if _, b := WithTextBudgetFor(context.Background(), limits, c.size); b.Left() != c.want {
+			t.Errorf("limit %d, %d bytes: a budget of %d, want %d", c.limit, c.size, b.Left(), c.want)
+		}
+	}
+	// Without the size, the default is that of an input of no bytes.
+	if _, b := WithTextBudget(context.Background(), Limits{}); b.Left() != base {
+		t.Errorf("a budget of %d for a size not known, want %d", b.Left(), base)
+	}
+}
+
+// An embedded document's default is by its own size, and no more than
+// what the document it is embedded in has left: the limit of the
+// outermost holds for it and everything in it together.
+func TestTextLimitOfAChild(t *testing.T) {
+	const base = 256 << 20
+	const mib = 1 << 20
+	ctx, doc := WithTextBudgetFor(context.Background(), Limits{}, 100*mib)
+	whole := doc.Left() // 1,056 MiB
+	doc.Take(56 * mib)
+
+	// A small one is held to the default of a small file, so that it
+	// leaves the rest of the document its share.
+	_, small := WithTextBudgetFor(ctx, Limits{}, mib)
+	if small.Left() != base+8*mib {
+		t.Errorf("a child of 1 MiB has %d, want %d", small.Left(), int64(base+8*mib))
+	}
+	if small.Take(1 << 30) {
+		t.Error("a child of 1 MiB took 1 GiB")
+	}
+	small.Close()
+	if want := whole - 56*mib - (base + 8*mib); doc.Left() != want {
+		t.Errorf("after a child that took all it had: %d left, want %d", doc.Left(), want)
+	}
+
+	// A large one (what is embedded may be larger than the file it is in,
+	// which is compressed) has what is left, and no more.
+	left := doc.Left()
+	childCtx, large := WithTextBudgetFor(ctx, Limits{}, math.MaxInt64)
+	if large.Left() != left {
+		t.Errorf("a child of any size has %d, want the %d its parent has left", large.Left(), left)
+	}
+	_, grandchild := WithTextBudgetFor(childCtx, Limits{}, 1<<40)
+	if grandchild.Left() != left {
+		t.Errorf("a grandchild has %d, want %d", grandchild.Left(), left)
+	}
+	grandchild.Take(int(left))
+	grandchild.Close()
+	large.Close()
+	if doc.Left() != 0 || doc.Spent() {
+		t.Errorf("after children that took all there was: %d left", doc.Left())
+	}
+	if _, next := WithTextBudgetFor(ctx, Limits{}, 1<<40); next.Left() != 0 || next.Take(1) {
+		t.Errorf("a child of a document with nothing left has %d", next.Left())
+	}
+
+	// No size gives a child more than a limit the caller set.
+	ctx, _ = WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 1000}, 100*mib)
+	if _, child := WithTextBudgetFor(ctx, Limits{MaxTextBytes: 1000}, 1<<40); child.Left() != 1000 {
+		t.Errorf("a child of a document limited to 1000 has %d", child.Left())
+	}
+	if _, child := WithTextBudgetFor(ctx, Limits{}, 1<<40); child.Left() != 1000 {
+		t.Errorf("a child with no limit of its own, of a document limited to 1000, has %d", child.Left())
+	}
+}
+
 func TestDecodeBudget(t *testing.T) {
 	ctx := context.Background()
 	if _, d := WithDecodeBudget(ctx, Limits{}, 1000); d.Left() != 1000 {

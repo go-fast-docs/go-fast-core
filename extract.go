@@ -210,8 +210,9 @@ type Limits struct {
 	// occurs (outline titles, a name made for every part, list markers,
 	// link targets), unless the extractor holds it to the length of a
 	// name. When the limit is reached, the part being read is cut off
-	// there with WarnLimitExceeded. The default is DefaultMaxTextBytes.
-	// See TextBudget.
+	// there with WarnLimitExceeded. The default grows with the size of
+	// the input: 256 MiB and 8 times its bytes (TextLimit). See
+	// TextBudget.
 	MaxTextBytes int64
 	// MaxParts bounds the number of parts extracted. When the input has
 	// more, the first MaxParts parts of the requested range are returned
@@ -227,11 +228,44 @@ type Limits struct {
 // email is depth 2.
 const DefaultMaxDepth = 4
 
-// DefaultMaxTextBytes is the text a document and the documents embedded
-// in it may hold when Limits.MaxTextBytes is zero. It is some ten times
-// the text of a workbook of two million cells or of a book of a million
-// and a half words.
+// DefaultMaxTextBytes is the part of the default of Limits.MaxTextBytes
+// that does not depend on the size of the input, and so the default for
+// an input whose size is not known. It is some ten times the text of a
+// workbook of two million cells or of a book of a million and a half
+// words.
+//
+// Deprecated: on its own it is not the default, which grows with the size
+// of the input. Use Limits.TextLimit.
 const DefaultMaxTextBytes = 256 << 20
+
+// textPerInputByte is how much the default of Limits.MaxTextBytes grows
+// for every byte of the input. Of 44 large files (up to 423 MB), those
+// that need more than 256 MiB need at most 6.2 times their size beyond
+// it, and one, a workbook, 9.5 times with the details of its cells
+// (Options.Cells).
+const textPerInputByte = 8
+
+// TextLimit returns the limit on text (MaxTextBytes) for an input of size
+// bytes: MaxTextBytes where it is positive, the largest int64 (no limit)
+// where it is negative, and where it is zero the default, which is 256
+// MiB and 8 times size. A size that is not known is 0; a negative one is
+// taken as 0. A default that an int64 cannot hold is the largest int64.
+//
+// The limit is there for a small file that stands for far more than it
+// is. A large file that holds a great deal of text is not one: a workbook
+// of 78 MiB needs 743 MiB, an XML file of 154 MiB 783, and a limit that
+// is the same for every size cut them. What a file may cost grows with
+// it: a document may take 16 times the limit in memory (package
+// limittest), so a hostile file of 100 MB, whose limit is 1,068 MB, may
+// take about 17 GB. A service that reads files from strangers sets
+// MaxTextBytes itself.
+func (l Limits) TextLimit(size int64) int64 {
+	def := int64(math.MaxInt64)
+	if size = max(size, 0); size <= (math.MaxInt64-DefaultMaxTextBytes)/textPerInputByte {
+		def = DefaultMaxTextBytes + textPerInputByte*size
+	}
+	return ResolveLimit(l.MaxTextBytes, def)
+}
 
 // BlockCost, RowCost, CellCost and DetailCost are what a block, a row of
 // a table, a cell of a table and a cell's detail take from the text
@@ -279,7 +313,8 @@ const DefaultMaxTextBytes = 256 << 20
 // nothing: with one of each for every cell, and no detail, a reader held
 // at most 10.1 bytes for each byte taken.
 //
-// At the default limit a document has at most two million blocks.
+// Under a limit of 256 MiB, the default for a small file, a document has
+// at most two million blocks.
 const (
 	BlockCost  = 128
 	RowCost    = 48

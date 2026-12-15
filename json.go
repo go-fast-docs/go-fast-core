@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -25,10 +26,11 @@ import (
 // aside the two points where it differs (see AppendJSON), which
 // TestJSONInvalidUTF8 and TestJSONDepth check.
 
-// JSONOptions says how AppendJSON writes a value. The zero value, as a
-// nil *JSONOptions, writes it on one line with HTML characters as they
-// are: what a json.Encoder writes after SetEscapeHTML(false), as the
-// commands of the series do, without the newline that Encode adds.
+// JSONOptions says how AppendJSON and WriteJSON write a value. The zero
+// value, as a nil *JSONOptions, writes it on one line with HTML
+// characters as they are: what a json.Encoder writes after
+// SetEscapeHTML(false), as the commands of the series do, without the
+// newline that Encode adds.
 type JSONOptions struct {
 	// EscapeHTML writes <, > and & inside strings as \u003c, \u003e and
 	// \u0026, as json.Marshal does and as a json.Encoder does unless
@@ -76,6 +78,36 @@ func (d *Document) AppendJSON(dst []byte, opts *JSONOptions) ([]byte, error) {
 	w.document(d)
 	return w.result(dst)
 }
+
+// WriteJSON writes the document's JSON to w: the bytes AppendJSON gives
+// for it with the same options, with no newline after them, as
+// WriteMarkdown and WriteText write theirs. It is for a program that has
+// the document whole and writes it out: the JSON is never held whole
+// beside the document, which for a large one takes more memory than the
+// document itself. What is held is about one element of a list: the JSON
+// is passed on to w at the start of an element of any array (a part, a
+// block, a row of a table, a cell) once 32 KiB are waiting, and at the
+// end, so that w needs no buffer of its own.
+//
+// It fails where AppendJSON does, and where w does. What was passed on
+// before the error stays written, so the output may be cut short; where
+// the JSON is less than 32 KiB, nothing was.
+func (d *Document) WriteJSON(w io.Writer, opts *JSONOptions) error {
+	buf := jsonBuffers.Get().(*[]byte)
+	jw := newJSONWriter(*buf, opts)
+	jw.out = w
+	jw.document(d)
+	jw.flush()
+	if cap(jw.b) <= 4*jsonFlushAt { // not what one long text made of it
+		*buf = jw.b
+		jsonBuffers.Put(buf)
+	}
+	return jw.err
+}
+
+// jsonBuffers are the buffers of WriteJSON, empty, so that a program that
+// writes many small documents does not make one for each.
+var jsonBuffers = sync.Pool{New: func() any { return new([]byte) }}
 
 // AppendJSON appends the part's JSON to dst, as Document.AppendJSON
 // does for a document.
@@ -132,13 +164,14 @@ type jsonWriter struct {
 	nest int
 	seen map[*Document]bool
 
-	// out, if set, is where JSONWriter passes the JSON on: b is written
-	// to it and emptied at the start of an element of an array once it
+	// out, if set, is where JSONWriter and WriteJSON pass the JSON on: b
+	// is written to it and emptied at the start of an element of an array once it
 	// holds jsonFlushAt bytes, so that what is held is about one element.
 	out io.Writer
 }
 
-// jsonFlushAt is how many bytes JSONWriter holds before it passes them on.
+// jsonFlushAt is how many bytes JSONWriter and WriteJSON hold before they
+// pass them on.
 const jsonFlushAt = 32 << 10
 
 // jsonCycleDepth is how deep among children the writer starts to look

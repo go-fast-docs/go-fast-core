@@ -16,7 +16,7 @@ import (
 // limit. It returns the rows kept.
 func modelReader(rowCost int, detail bool) func(r Rows, limit int64) (int, error) {
 	return func(r Rows, limit int64) (int, error) {
-		_, budget := gofastcore.WithTextBudget(context.Background(), gofastcore.Limits{MaxTextBytes: limit})
+		_, budget := gofastcore.WithTextBudgetFor(context.Background(), gofastcore.Limits{MaxTextBytes: limit}, 0)
 		defer budget.Close()
 		if !budget.Take(gofastcore.BlockCost) {
 			return 0, nil
