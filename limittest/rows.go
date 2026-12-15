@@ -10,9 +10,9 @@ import (
 
 // Rows is a table of many small rows: Count rows, each of Cells cells
 // whose text is Text. What such a table holds is its rows and cells, not
-// its text: a row of one empty cell is 184 bytes of a document that
-// records where each row is in the source (Table.RowLocs), and a row
-// with no cell 168. A reader that takes only its cells' cost and text
+// its text: on a 64-bit system, a row of one empty cell is 184 bytes of
+// a document that records where each row is in the source
+// (Table.RowLocs), and a row with no cell 168. A reader that takes only its cells' cost and text
 // from the text budget keeps four times the rows of one empty cell that
 // the limit is to hold (the model alone then held 118 to 147 MiB under a
 // limit of 4 MiB, whose ceiling is 96), and every row that has no cell.
@@ -51,7 +51,7 @@ func (r Rows) Fit(limit int64) int {
 
 // Stands is how many bytes the table stands for: what its rows hold in a
 // document that records where each row is in the source, 168 bytes a
-// row, 16 a cell, and its text.
+// row, 16 a cell (on a 64-bit system), and its text.
 func (r Rows) Stands() int64 {
 	return int64(r.Count) * (168 + int64(r.Cells)*int64(16+len(r.Text)))
 }
