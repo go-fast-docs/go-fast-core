@@ -106,6 +106,21 @@ func checkJSONByParts(t *testing.T, d *Document, o JSONOptions) {
 	}
 }
 
+// checkWriteJSON fails if WriteJSON writes anything but what AppendJSON
+// gives, a document with nil parts included, or fails where it does not.
+func checkWriteJSON(t *testing.T, d *Document, o *JSONOptions) {
+	t.Helper()
+	want, wantErr := d.AppendJSON(nil, o)
+	var got bytes.Buffer
+	err := d.WriteJSON(opaque{&got}, o)
+	if (err != nil) != (wantErr != nil) {
+		t.Fatalf("%+v: WriteJSON error %v, AppendJSON %v", o, err, wantErr)
+	}
+	if wantErr == nil && !bytes.Equal(got.Bytes(), want) {
+		t.Fatalf("%+v: WriteJSON wrote\n%q\nwant\n%q", o, clip(got.Bytes(), 0), clip(want, 0))
+	}
+}
+
 // partWriterDocs are documents whose rendering carries something from one
 // part to the next: footnotes held across a page break, a paragraph, list
 // item and table continued on the next page, the stored part after held
@@ -184,6 +199,7 @@ func TestPartWriterEveryOption(t *testing.T) {
 		}
 		for _, o := range jsonCases {
 			checkJSONByParts(t, d, o)
+			checkWriteJSON(t, d, &o)
 		}
 	}
 }
@@ -285,6 +301,51 @@ func TestJSONWriterHoldsLittle(t *testing.T) {
 	jw.Close()
 	if !bytes.Equal(w.Bytes(), append(want, '\n')) {
 		t.Error("the document differs")
+	}
+}
+
+// TestWriteJSONHoldsLittle: WriteJSON passes a table on a few rows at a
+// time, among the children too, and a document of less than 32 KiB in one
+// write.
+func TestWriteJSONHoldsLittle(t *testing.T) {
+	rows := make([][]string, 20000)
+	for i := range rows {
+		rows[i] = []string{"cell", strings.Repeat("x", i%50)}
+	}
+	child := New("xlsx")
+	child.Parts = []Part{{Kind: PartSheet, Number: 1, Blocks: []Block{{Kind: KindTable, Table: &Table{Rows: rows}}}}}
+	d := New("eml")
+	d.Children = []*Document{child}
+	checkWriteJSON(t, d, nil)
+	var w writes
+	if err := d.WriteJSON(&w, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.sizes) < 10 {
+		t.Errorf("%d bytes passed on in %d writes", w.Len(), len(w.sizes))
+	}
+	for _, n := range w.sizes {
+		if n > 2*jsonFlushAt {
+			t.Errorf("a write of %d bytes", n)
+		}
+	}
+	var one writes
+	if err := sample().WriteJSON(&one, nil); err != nil || len(one.sizes) != 1 {
+		t.Errorf("a small document: %d writes, error %v", len(one.sizes), err)
+	}
+}
+
+// TestWriteJSONError: an error in writing is returned, and of a small
+// document that cannot be encoded nothing is written.
+func TestWriteJSONError(t *testing.T) {
+	if err := sample().WriteJSON(failing{}, nil); err == nil {
+		t.Error("no error from the writer")
+	}
+	bad := sample()
+	bad.Metadata.Created = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	var out bytes.Buffer
+	if err := bad.WriteJSON(&out, nil); err == nil || out.Len() != 0 {
+		t.Errorf("a time past 9999: %v, %q written", err, out.String())
 	}
 }
 
