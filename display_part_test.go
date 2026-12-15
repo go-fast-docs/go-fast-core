@@ -108,7 +108,7 @@ func TestRemarksCountsChildren(t *testing.T) {
 	inner.Children = []*Document{opts.ExtractChild(context.Background(), "b.pdf", "application/pdf", bytes.NewReader([]byte("x")), 1)}
 	inner.Parts = []Part{{Kind: PartBody, Number: 1, Warnings: []Warning{{Severity: SeverityError, Code: WarnLimitExceeded}}}}
 	d.Children = append(d.Children, inner, nil)
-	if got, want := d.Remarks(), "warnings: child.failed (2), limit.exceeded"; got != want {
+	if got, want := d.Remarks(), "warnings: child.failed (2), limit.exceeded; part of the file was cut or left out at a limit"; got != want {
 		t.Errorf("Remarks() = %q, want %q", got, want)
 	}
 	// A cycle built by hand ends.

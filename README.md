@@ -467,13 +467,13 @@ All six flags are in every command, even where the library itself never writes t
 
 Two more helpers keep the commands alike:
 
-- **`Document.Remarks()`** (or `Remarks(warnings)`, for the warnings a command that writes a document a part at a time gathered, its children's included) sums up, for standard error, what a document's warnings, its own, its parts' and its children's to 64 levels deep (a child that failed is listed with a warning of its own), say that a person running the command would want to know without reading the JSON: the codes of the warnings of severity error, sorted, each with its count when it occurs more than once (`warnings: child.failed, limit.exceeded (3)`), or nothing. A command writes it after the file's name, unless `-quiet`.
+- **`Document.Remarks()`** (or `Remarks(warnings)`, for the warnings a command that writes a document a part at a time gathered, its children's included) sums up, for standard error, what a document's warnings, its own, its parts' and its children's to 64 levels deep (a child that failed is listed with a warning of its own), say that a person running the command would want to know without reading the JSON: the codes of the warnings of severity error, sorted, each with its count when it occurs more than once (`warnings: child.failed (2)`), or nothing. Where a limit was reached it goes on in plain words: `warnings: limit.exceeded (3); part of the file was cut or left out at a limit: raise -max-text-bytes to read more of it`. The command gives `Remarks` the names of its options that set a limit; the one whose field the warning's message names, `(Limits.MaxTextBytes)` or `(Limits.MaxDepth, 4)`, is said, and none when no option raises the limit. An option sets the field of `Limits` it is named after (`-max-text-bytes`); one that sets another field is given with it (`-max-cells=Extractor.MaxCells`), as `-max-depth` must be in a command where it is how deeply elements may nest (`Extractor.MaxDepth`) and not how deeply embedded documents are followed. A command writes it after the file's name, unless `-quiet`.
 - **`PointToGofast(child)`** wraps a command's `Options.Child`: an embedded file it refuses with `ErrUnsupported` (listed with `child.unsupported`) gets a message that ends with `ReadByGofast`, "the command gofast of github.com/go-fast-docs/go-fast reads embedded files of every go-fast format". A library's command reads its own formats and those of the extractors it imports one way (Dependencies, above); the umbrella command `gofast` reads the rest.
 
 ```go
 opts.Child = gofastcore.PointToGofast(dispatcher)
 ...
-if note := doc.Remarks(); note != "" && !quiet {
+if note := doc.Remarks("-max-decoded-bytes", "-max-text-bytes"); note != "" && !quiet {
 	fmt.Fprintf(stderr, "%s: %s\n", path, note)
 }
 ```
