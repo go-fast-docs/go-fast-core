@@ -127,3 +127,22 @@ langid/mslcid.txt and langid/tables.go
   documentation", and portions of it to be distributed in implementations
   that use these technologies. langid/gen.go makes tables.go from
   mslcid.txt.
+
+--------------------------------------------------------------------------------
+
+picture/inks.go and picture/inks_test.go
+  Characterisation data of offset printing: FOGRA47L, March 2009, by Fogra
+  Forschungsinstitut für Medientechnologien e.V., www.fogra.org,
+  https://fogra.org/en/downloads/work-tools/characterisation-data
+  Moved here from go-fast-pdf. picture/inks.go has the colours of the solid
+  inks on each other, made from the measured values into those of a screen,
+  and four numbers fitted to all the patches; picture/inks_test.go has the
+  measured values of 27 of the 1,617 patches, as published. The terms of use
+  say:
+
+  Free use and redistribution of the Fogra characterisation data is
+  permitted, including redistribution as part of commercial and
+  non-commercial software, provided that the data are distributed
+  unmodified and Fogra is identified as the source. The designation
+  FOGRAxx may be used solely to identify the respective reference data.
+  Such use does not imply certification, approval or endorsement by Fogra.
