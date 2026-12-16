@@ -105,7 +105,7 @@ func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mar
 	long := len(img.ID) > most
 	img.ID = m.StoredID(img.ID)
 	k.id, k.inks, k.width, k.height = img.ID, format == CMYK, img.Width, img.Height
-	k.cut(img, c, t)
+	suffix := k.cut(img, c, t)
 	switch {
 	case img.Crop == nil && t == 0 && !k.inks:
 		if k.upright {
@@ -130,7 +130,7 @@ func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mar
 	case long && k.does != ofInks:
 		k.why = ", and its name is too long to say so in its ID"
 	default:
-		k.shown(img)
+		k.shown(img, suffix)
 	}
 	if k.why != "" {
 		// The whole picture, as it is stored but for inks.
@@ -190,24 +190,21 @@ func (m *Marks) PlaceWeb(img *gofastcore.Image, s Stored, untouched bool) {
 }
 
 // cut states on img, whose size is that of the whole picture, what c cuts
-// off it, and keeps for k the box that is left and the position.
-func (k *mark) cut(img *gofastcore.Image, c Cut, t Turn) {
-	w, h := img.Width, img.Height
-	k.make, k.box, k.turn = true, image.Rect(0, 0, w, h), t
-	if c = c.clean(); c != (Cut{}) {
-		if box := c.box(w, h); w <= 0 || h <= 0 || box != k.box {
-			k.box = box
-			img.Crop = c.crop(w, h)
-		}
+// off it, and keeps for k the box that is left and the position. It
+// returns what the crop adds to the ID (Cut.Of).
+func (k *mark) cut(img *gofastcore.Image, c Cut, t Turn) (suffix string) {
+	k.make, k.turn = true, t
+	box, crop, suffix := c.Of(img.Width, img.Height)
+	if k.box = box; crop != nil {
+		img.Crop = crop
 	}
+	return suffix
 }
 
-// shown gives img the ID and the size of what k leaves of it.
-func (k *mark) shown(img *gofastcore.Image) {
-	if img.Crop != nil {
-		img.ID += cropSuffix(k.box)
-	}
-	img.ID += k.turn.Suffix()
+// shown gives img the ID and the size of what k leaves of it. suffix is
+// what cut returned.
+func (k *mark) shown(img *gofastcore.Image, suffix string) {
+	img.ID += suffix + k.turn.Suffix()
 	img.Width, img.Height = k.turn.Size(k.box.Dx(), k.box.Dy())
 }
 
@@ -231,14 +228,14 @@ func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
 	img.ID = m.StoredID(img.ID)
 	k := mark{id: img.ID, as: img.MIME, width: img.Width, height: img.Height, src: src, does: ofBitmap}
 	img.Width, img.Height = src.Size()
-	k.cut(img, c, t)
+	suffix := k.cut(img, c, t)
 	if img.Crop != nil {
 		k.does = ofBitmap + ", of which the document shows a part"
 	}
 	if !k.box.Empty() && !long {
 		img.ID += bitmapSuffix
 		img.MIME = "image/png"
-		k.shown(img)
+		k.shown(img, suffix)
 		m.mark(img, k)
 		return
 	}

@@ -45,6 +45,35 @@ func (c Cut) box(w, h int) image.Rectangle {
 	return b
 }
 
+// Of returns what Marks.Place makes of c for a picture of w by h pixels,
+// for a library whose pictures do not go through Marks: the pixels that
+// are left, what Image.Crop states, and what goes after the ID of the
+// picture, before its position (Turn.Suffix). Where the name of the picture
+// itself ends as a crop or a position does, its ID is first what
+// Marks.StoredID makes of it: two pictures could have one ID otherwise.
+//
+// Look first at box.Empty(), where there is nothing to crop, then at crop:
+// suffix is "" in both cases below.
+//
+//   - A c that cuts nothing, or less than half a pixel at each side, is
+//     no crop: box is all of the picture, crop is nil and suffix "".
+//   - A c that leaves nothing has an empty box. There is no picture to
+//     give, so suffix is "", and crop states what is cut off all the same.
+//     So it is for a picture whose size is not known, 0.
+func (c Cut) Of(w, h int) (box image.Rectangle, crop *gofastcore.ImageCrop, suffix string) {
+	whole := image.Rect(0, 0, w, h)
+	if c = c.clean(); c == (Cut{}) {
+		return whole, nil, ""
+	}
+	if box = c.box(w, h); w > 0 && h > 0 && box == whole {
+		return whole, nil, ""
+	}
+	if !box.Empty() {
+		suffix = cropSuffix(box)
+	}
+	return box, c.crop(w, h), suffix
+}
+
 // crop returns c as it is stated on an image of w by h pixels.
 func (c Cut) crop(w, h int) *gofastcore.ImageCrop {
 	return &gofastcore.ImageCrop{Left: c.Left, Top: c.Top, Right: c.Right, Bottom: c.Bottom, Width: w, Height: h}
