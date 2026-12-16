@@ -101,7 +101,7 @@ A part may carry `Path`: where it stands in a file that is a package of members 
 
 - **Flat blocks, no section tree.** Hierarchy is implied by heading levels. Extractors emit in one pass and page workers stay independent.
 - **Parts are self-contained.** A part owns its blocks and its warnings. A page worker fills one `Part` with no shared state and no locking, and a part handed on by itself is complete.
-- **Structure first, Markdown derived.** `Markdown()` and `Text()` render the blocks. Extractors never emit Markdown strings. `Markdown()` writes links, of text and of table cells, as `[text](<address>)`; other inline formatting is not rendered, and `Text()` has no links. What would make Markdown read the start of a line as structure is escaped, so that a paragraph stays a paragraph: a heading, quote, list or rule marker, a code fence, a `<` followed by a letter, `/`, `!` or `?`, which may start an HTML block (`<div`, `<!--`, `<?php`; a line that begins `<https://…>` is so written `\<https://…>`, its brackets shown as text, not as a link), and a link reference definition (`[1]: https://…`). Inline characters are not escaped. A list item is written under the nearest item before it at a lower level, at the column where that item's text begins, so a level the source skips is no deeper in Markdown, and a list that resumes after another block begins at the margin.
+- **Structure first, Markdown derived.** `Markdown()` and `Text()` render the blocks. Extractors never emit Markdown strings. `Markdown()` writes the links and the formatting of text (Inline Markdown, below), and `Text()` neither. What would make Markdown read the start of a line as structure is escaped, so that a paragraph stays a paragraph: a heading, quote, list or rule marker, a code fence, a `<` followed by a letter, `/`, `!` or `?`, which may start an HTML block (`<div`, `<!--`, `<?php`; an address in angle brackets, `<https://…>`, is left as it is and shown as a link), and a link reference definition (`[1]: https://…`). A list item is written under the nearest item before it at a lower level, at the column where that item's text begins, so a level the source skips is no deeper in Markdown, and a list that resumes after another block begins at the margin.
 - **Provenance, not confidence.** `Origin` says whether structure was declared or guessed. There is no numeric score: heuristics do not produce calibrated probabilities. A consumer that needs certainty treats `inferred` blocks as plain text and chunks by size.
 - **Tables are `[][]string`.** Merged cells put their text top-left and are listed in `Merges`; the other cells a merge covers are empty, but for a covered cell that holds content of its own, which keeps it in its own grid cell, as the file states it there (OpenDocument's covered table cells, ODF 1.3 Part 3 §9.1.5; spreadsheets keep the values of cells a merge covers). Numbers appear as the source displays them: thousands separators, decimals, percent and currency signs as formatted. A table whose cells hold no text (every cell `""`) shows nothing, and `Markdown()` and `Text()` write nothing for it; JSON keeps the block, with its cells' details: a spreadsheet's cells that show nothing but hold a formula, given as a table of their own with `Options.Cells`, so that the Markdown and text are the same with `Cells` and without. A cell holding white space alone holds text.
 - **A spreadsheet cell's text is what the cell holds, white space at its ends included**, as a field of a CSV or TSV file is: a cell that holds `  au bord  ` gives `"  au bord  "`, and one that holds a space alone is not empty (a spreadsheet counts it as not blank). The rule that block text has no white space at its ends (Text conventions) is for blocks, not for cells. Where the format says which white space is the cell's, that is followed: in an .xlsx string only white space marked `xml:space="preserve"` is, and in OpenDocument only what `text:s`, `text:tab` and `text:line-break` write, the rest collapsing as the format says. What a number format adds around the text (padding, a literal space) is not the cell's and is not kept at the ends (`numfmt.Format.TextKept`). `Markdown()` writes a cell's text as it is: a Markdown table ignores the spaces at a cell's ends when it is shown, and a line break at an end is a `<br>` there.
@@ -185,6 +185,24 @@ The bytes are the same whatever toolchain builds the program: those of `encoding
 ```python
 text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
 ```
+
+### Inline Markdown
+
+`Markdown()` writes what `Options.Spans` gave, and a command turns the option on for Markdown unless `-spans=false` is given. A table's cells have no spans: their links are written (`Table.Cells`), and nothing in them is bold.
+
+| In the document | In Markdown |
+|---|---|
+| `bold`, `italic`, both | `**…**`, `*…*`, `***…***` |
+| `strike` | `~~…~~` (GitHub Flavored Markdown) |
+| `code` | backticks, one more in a row than the text has |
+| `super`, `sub` | `<sup>…</sup>`, `<sub>…</sub>`: without them 10² would read 102 |
+| `underline` | nothing: Markdown has none |
+| a link | `[text](<address>)`, whole: formatting that crosses it is written in two pieces |
+
+- **Every mark is read back as it is meant.** CommonMark reads a mark as the beginning or end of emphasis by the characters beside it, and leaves many in the text as they are, above all in languages written without spaces: `これは**「重要」**です` shows its asterisks. Where a mark would not be read, the element is written: `<strong>`, `<em>`, `<del>`. White space at the ends of a passage is written outside its marks, and formatting ends and begins again at each line end. A heading that is bold throughout has no marks, as a heading is bold.
+- **A character of the text that would be read as markup within a line is escaped**, whether or not spans were asked for: `*`, `_`, `~` and backticks where two could make a pair (`2 * 3`, `snake_case` and `______` stay as they are), `<` where a tag may begin (`List\<String>`, which would not be shown), `&` before what reads as a character reference, `](` and a backslash before punctuation. One block is looked at at a time: a single `*` in it and one in the block that continues it, which Markdown runs together, can be read as a pair.
+- **No link is written to a script.** A link of text, of a cell or around a picture whose address is `javascript:`, `vbscript:` or `data:` is written as its text alone; the scheme is read as browsers read it, in any case and with the white space and control characters they ignore. Every other address is written, `file:` included. The JSON has each address as the source gives it.
+- **`RenderOptions.NoEmphasis`** (`-emphasis=false`) leaves out the formatting and these escapes, and keeps the links. What the text then holds is read as Markdown, a link typed in it (`[x](javascript:…)`) included. `-spans=false` leaves out the links of text too.
 
 ### Images
 
@@ -429,7 +447,7 @@ A library never imports another extractor. A command (`cmd/gofast<lib>`) may, to
 
 ### Commands
 
-Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]` and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
+Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]`, `-emphasis` (on by default) and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
 
 **Places in Markdown and text** (`RenderOptions.LocMarkers`, `-loc-markers`). Pipelines that chunk the rendered text rather than the JSON keep each block's citation: a line before each block that has a place gives its part and its `Loc`'s fields under their JSON names, `<!-- loc page 3 bbox=72,90,540,130 -->` in Markdown (a comment, not shown), `[loc body 1 path=word/footnotes.xml offset=20 length=8]` in text, and an e-book's page label so: `[loc chapter 2 page_label=xii offset=120 length=310]`. `offset` is written whenever `length` is, 0 included. A value that is empty or holds a space, a quote, `=`, `]`, `--`, a control character (a tab or line end too) or bytes that are not UTF-8 is quoted as Go quotes strings (`strconv.Unquote` gives it back); in Markdown, where `--` would end the comment, `--` inside the quotes is written `-\x2d`. A block run on to the one before it (`Continued`) is in that block's text and gets no line; a footnote written after its paragraph's continuation keeps its own part. In Markdown the line ends a list or quote.
 
@@ -438,6 +456,14 @@ render := gofastcore.AddRenderFlags(flags)
 flags.Parse(args)
 ro := &gofastcore.RenderOptions{}
 render.Apply(ro)
+```
+
+`-spans` is defined by `AddSpansFlag`, with what holds for the command's own formats alone as a note, and `Spans(format)` is the value for `Options.Spans`: what was given, else on for Markdown and off for JSON and text.
+
+```go
+gofastcore.AddSpansFlag(flags, "")
+...
+opts.Spans = render.Spans(*format)
 ```
 
 A command that reads files encrypted for a certificate (an Office file, a PDF with the public-key security handler, or one embedded in another document) offers `-key` the same way: `AddKeyFlag` defines it, each use reads the RSA private keys in a file (PEM, any number of keys among certificates, or one key in DER; PKCS #1 or #8; at most `MaxKeyFile` bytes; an encrypted key is refused), and `Keys()` gives them for `Options.Keys`. `ReadKeyFile` is the reader alone. An error names the file and never shows what it holds.
@@ -465,7 +491,7 @@ opts.UnusedMasters = *unused
 | names separated by `,` or `+` (`=markup_comment,field_code`, `=hidden`) | those kinds only (`StoredKinds`), in the stored part or in any other | those reasons only |
 | a name that is not a kind or a reason | an error that lists the kinds (`StoredKindNames()`) | an error that lists the reasons (`hidden`, `no_ink`) |
 
-All six flags are in every command, even where the library itself never writes that content: an embedded document read through `ExtractChild` may. A command may add a note of its own to a help text with `flags.Lookup(name).Usage += " (...)"`.
+All seven flags are in every command, even where the library itself never writes that content: an embedded document read through `ExtractChild` may. A command may add a note of its own to a help text with `flags.Lookup(name).Usage += " (...)"`.
 
 Two more helpers keep the commands alike:
 

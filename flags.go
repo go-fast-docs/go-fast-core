@@ -16,14 +16,17 @@ import (
 //	-part-markers               PartMarkers
 //	-loc-markers                LocMarkers
 //	-exclude-display[=reasons]  ExcludeDisplay
+//	-emphasis[=false]           NoEmphasis (default true)
 //	-children[=false|separate]  Children (default true), Separate
 //
 // A command defines them with AddRenderFlags and, after parsing, sets its
 // RenderOptions with Apply.
 type RenderFlags struct {
+	fs          *flag.FlagSet
 	furniture   bool
 	partMarkers bool
 	locMarkers  bool
+	emphasis    bool
 	children    childrenFlag
 	stored      storedFlag
 	exclude     displayFlag
@@ -31,7 +34,7 @@ type RenderFlags struct {
 
 // AddRenderFlags defines the shared render flags on fs and returns them.
 func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
-	f := &RenderFlags{}
+	f := &RenderFlags{fs: fs}
 	fs.BoolVar(&f.furniture, "furniture", false,
 		"in Markdown and text, include running headers and footers")
 	fs.Var(&f.stored, "stored",
@@ -42,6 +45,8 @@ func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
 		"in Markdown and text, put a line before each block saying where it is in the source (its part, then page, page label, box, cell range, member, byte offset and length, characters, anchor, as the JSON's loc gives them), so that a chunk keeps its citation")
 	fs.Var(&f.exclude, "exclude-display",
 		"in Markdown and text, leave out what the file declares not displayed: all of it, or with =reasons only those reasons ("+strings.Join(displayNames[:], ", ")+"); JSON always has everything")
+	fs.BoolVar(&f.emphasis, "emphasis", true,
+		"in Markdown, write what is bold, italic, struck out, code, superscript or subscript as such, and escape the characters of the text that would be read as markup within a line; -emphasis=false leaves both out and keeps the links")
 	f.children.on = true
 	fs.Var(&f.children, "children",
 		"in Markdown and text, include embedded documents (attachments, members), each after a line naming it; -children=false leaves them out; -children=separate writes each, in every format, as a document of its own after its parent, its source.origin saying where it stands (Document.Separate)")
@@ -56,6 +61,39 @@ func AddUnusedMastersFlag(fs *flag.FlagSet) *bool {
 		"in presentations, also read the masters, layouts and master pages that no slide or page uses, into the stored part as stored data of kind master (in Markdown and text, shown with -stored or -stored=master)")
 }
 
+// AddSpansFlag defines -spans on fs, the flag every command has for
+// Options.Spans. more is what holds for the command's own formats, put
+// after the shared words, or "". It returns the flag's value; that for
+// Options.Spans is RenderFlags.Spans, which knows whether it was given.
+func AddSpansFlag(fs *flag.FlagSet, more string) *bool {
+	if more != "" {
+		more = "; " + more
+	}
+	return fs.Bool("spans", false,
+		"report bold, italic and the like, and links, as spans"+more+" (in Markdown, which writes them, on unless -spans=false is given)")
+}
+
+// Spans returns the value of Options.Spans for a command that writes
+// format ("json", "markdown" or "text"), after parsing: that of its flag
+// -spans (AddSpansFlag) where it is given, and otherwise whether the
+// format is Markdown, the one that writes them.
+func (f *RenderFlags) Spans(format string) bool {
+	if on, given := f.spansFlag(); given {
+		return on
+	}
+	return format == "markdown"
+}
+
+// spansFlag returns the value of -spans, and whether it was given.
+func (f *RenderFlags) spansFlag() (on, given bool) {
+	f.fs.Visit(func(fl *flag.Flag) {
+		if fl.Name == "spans" {
+			on, given = fl.Value.String() == "true", true
+		}
+	})
+	return on, given
+}
+
 // Apply sets the fields of o that the render flags control, and leaves
 // the others.
 func (f *RenderFlags) Apply(o *RenderOptions) {
@@ -64,6 +102,10 @@ func (f *RenderFlags) Apply(o *RenderOptions) {
 	o.StoredKinds = slices.Clone(f.stored.kinds)
 	o.PartMarkers = f.partMarkers
 	o.LocMarkers = f.locMarkers
+	// -spans=false asks for a text with no formatting, so none is escaped
+	// for either.
+	spans, given := f.spansFlag()
+	o.NoEmphasis = !f.emphasis || given && !spans
 	o.ExcludeDisplay = f.exclude.reasons
 	o.Children = f.children.on && !f.children.separate
 }

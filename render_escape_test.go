@@ -43,12 +43,12 @@ func TestMarkdownEscapesHTMLBlocksAndDefinitions(t *testing.T) {
 		{"[1]: https://example.org/rapport", `\[1]: https://example.org/rapport`},
 		{"[Annexe A]: /docs/annexe-a.pdf", `\[Annexe A]: /docs/annexe-a.pdf`},
 		{"[^3]: une note", `\[^3]: une note`},
-		{`[a\]b]: x`, `\[a\]b]: x`},
+		{`[a\]b]: x`, `[a\\]b]: x`},
 		{"[une étiquette sur deux lignes", `\[une étiquette sur deux lignes`},
 		// Not a block or a definition: as they are.
 		{"< 5 ans", "< 5 ans"},
 		{"<3", "<3"},
-		{"a <div> b", "a <div> b"},
+		{"a <div> b", `a \<div> b`},
 		{"[1] Dupont, 2020.", "[1] Dupont, 2020."},
 		{"[sic] dit-il.", "[sic] dit-il."},
 	} {
