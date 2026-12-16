@@ -584,10 +584,10 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 			w.WriteByte('[')
 		}
 		w.WriteString("![")
-		w.WriteString(strings.NewReplacer("[", "\\[", "]", "\\]").Replace(oneLine(b.Text)))
+		w.WriteString(imageAltEscaper.Replace(oneLine(b.Text)))
 		w.WriteString("](")
 		if b.Image != nil {
-			w.WriteString(strings.NewReplacer(" ", "%20", ")", "%29").Replace(b.Image.ID))
+			w.WriteString(imageIDEscaper.Replace(b.Image.ID))
 		}
 		w.WriteByte(')')
 		if href != "" {
@@ -633,6 +633,13 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 		r.lines(withMarker(b, joined), "", "")
 	}
 }
+
+// The replacers of a picture's alternative text and ID, made once: making
+// one for each picture took longer than writing it.
+var (
+	imageAltEscaper = strings.NewReplacer("[", "\\[", "]", "\\]")
+	imageIDEscaper  = strings.NewReplacer(" ", "%20", ")", "%29")
+)
 
 // listLevel is a list item open in the Markdown written: its level and
 // the column at which its text begins.
