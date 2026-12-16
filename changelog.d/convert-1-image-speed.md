@@ -1,2 +1,0 @@
-- **Markdown of documents with many pictures is written faster.** The renderer made two replacers for each picture, which took 25 times as long as writing it, and 13 KB of memory each time; they are made once now. The text is the same byte for byte. 1,000 pictures take 0.04 ms, where they took 1.0. gofast over the development files, processor time: 1,089 PDF files 1.47 s, where it was 1.80; 3,000 web pages 2.04 s, where it was 2.44.
-  - New `BenchmarkMarkdownImages`.
