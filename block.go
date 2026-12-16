@@ -567,6 +567,12 @@ type Image struct {
 	// every page). It is not a per-block identifier.
 	ID   string `json:"id,omitempty"`
 	MIME string `json:"mime,omitempty"`
+	// Src is where the picture can be opened when its ID is not itself an
+	// http or https address (Address): a file, by its address from the
+	// document written (package imagefile: one the picture was saved to, or
+	// one beside the page that names it), or an address of the web the
+	// source gives in another form. Empty when none is known.
+	Src string `json:"src,omitempty"`
 	// Width and Height are in pixels, 0 if unknown.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`

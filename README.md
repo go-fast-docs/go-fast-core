@@ -208,6 +208,22 @@ text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
 
 Every image is a block unless the caller asks for none (`ImagesNone`): where a picture stands is context, its alternative text is text its author wrote, and a caller may want to look at the picture itself (`ImagesData`). With `ImagesNone` the alternative text is still given, as a note where the image stood: `type` `attribute`, with the format's own name for it in `attribute`, as for any attribute note (PDF `Alt`, HTML `alt`, Word `descr`, OpenDocument `svg:desc` or `svg:title`, a MIME part's `Content-Description`). The note has the place of the `image` block it stands for and the `Display` reasons that block would have, so that what the file declares of the image (`hidden`) is declared of its text; an image with no alternative text, or one that is empty or white space alone, gives no note. `Image.ID` identifies the image resource, not the block. `Image.Href` is where the image links to when the image itself is a link (a picture inside a link, a picture with a link of its own): it is given whatever `Options.Spans` says: it belongs to the image, as `Image.ID` does, not to the spans over text. `Markdown()` writes it as a link around the image. Each area of an image map has a link of its own and is not this. Equal IDs mean equal bytes, and several blocks may share one ID (a logo on every page). With `ImagesData`, the bytes are guaranteed only on the first block with a given ID in document order; repeats may omit them.
 
+`Image.Address()` is where a picture can be opened: `Image.Src`, or the ID where that is an `http` or `https` address. `Src` is the address it has from the document written: the file it was saved to, a file beside the page that names it, or an address of the web the source gives in another form than the ID. An ID that is a relative address, as a web page's, is left out of Markdown without one: it leads nowhere from another folder. No library opens or fetches a picture outside its file. `Markdown()` writes `![alt](address)` for a picture that has one. For the others such a link would lead nowhere: the comment `<!-- image -->` says that a picture stands there, with its alternative text on the next line, and several in a row with no text are one `<!-- 3 images -->`.
+
+Package `imagefile` saves pictures to files, for every command (Commands, below) and for a program that writes documents itself:
+
+```go
+folder, err := imagefile.New("out/images")
+link, err := folder.Link("out") // what stands before a name in a document written to out: "images/"
+err = folder.Document(imagefile.Options{Link: link}).Save(doc) // Src in place of Data, children included
+```
+
+- **A file is named after the picture's bytes** (32 hexadecimal digits of their SHA-256) and what its first bytes say it is (`.png`, `.jpg`, ..., `.bin` for what is none of a fixed list). One picture is one file however many documents hold it, a second run adds nothing, and nothing a document says has a part in the name. The bytes are those `ImagesData` gives, whatever the kind of picture.
+- **Nothing in the folder is replaced or removed.** A picture is written to a temporary file (`.gofast-….tmp`) that takes its name once it is whole, and only if nothing has that name; where another file has it, the picture's ends in `-2`. Several runs may save to one folder at once. A run that is killed can leave its temporary file, and pictures no document links to, as can a document that fails after some of its pictures were saved; never a link to a picture that is not there, if each document is written after its pictures are saved.
+- **In the HTML body of a message, a picture attached to it (`cid:`) has the address of the attached file**, where the document has a block for the attached one.
+- **`imagefile.Beside` looks for the pictures beside a web page**, a Markdown file or a notebook read from a file: one named by a relative address that is there gets the way to it from the document written as `Src`. It is looked for and not opened, and only below the page's own folder: an address with `..` out of it, or from the root of a site, gets none. Commands call it for Markdown; JSON has the address as the page writes it.
+- An SVG picture is saved as it is. A script in it does not run where a page shows it as a picture; it can where somebody opens the file itself.
+
 ## Warnings
 
 A warning is a fact about what happened. It never recommends an action.
@@ -466,6 +482,17 @@ gofastcore.AddSpansFlag(flags, "")
 opts.Spans = render.Spans(*format)
 ```
 
+`-images` and `-images-dir` are defined by `imagefile.AddFlags`, with a note as for `-spans`, in every command whose formats have pictures (go-fast-xml's have none). `-images files` saves them to `-images-dir`, or without one beside the output: `report.images` for `-o report.md`. Only the pictures the Markdown shows are saved; JSON has them all. A command that reads web pages calls `imagefile.Beside` before it writes Markdown. `Output` checks the flags against what the command writes and gives the value for `Options.Images` and a `Saver`, nil when nothing is saved:
+
+```go
+pictures := imagefile.AddFlags(flags, "")
+...
+mode, saver, err := pictures.Output(imagefile.Target{Format: *format, File: *output}, render) // an error of usage
+opts.Images = mode
+...
+if err := saver.Save(doc, ""); err != nil { ... } // before doc is written, which it then is not
+```
+
 A command that reads files encrypted for a certificate (an Office file, a PDF with the public-key security handler, or one embedded in another document) offers `-key` the same way: `AddKeyFlag` defines it, each use reads the RSA private keys in a file (PEM, any number of keys among certificates, or one key in DER; PKCS #1 or #8; at most `MaxKeyFile` bytes; an encrypted key is refused), and `Keys()` gives them for `Options.Keys`. `ReadKeyFile` is the reader alone. An error names the file and never shows what it holds.
 
 ```go
@@ -565,8 +592,8 @@ return pw.Close()
 
 - **The bytes are those of the whole document.** `WriteMarkdown` and `WriteText` are built on `Renderer`, so a document gives the same bytes whether its parts are written one at a time or together. What one part leaves to the next is carried as it is within a `Document`: footnotes held back, to be written after a block that continues the one before them; the kind of the last block written and the columns of the last table, which decide whether a continued block of the next part is run on to it; the numbers of the children, which go on from one `WriteChildren` to the next. A `JSONWriter` writes the bytes `AppendJSON` writes, followed by a newline, as a `json.Encoder` ends a value; a document written with no part has `"parts": []`, never `null`. The tests write documents both ways and compare the bytes: documents that carry something from one part to the next, under every combination of the render options and in each JSON form the JSON tests use (`TestPartWriterEveryOption`), and the documents of `TestEverySinkRendersTheSame`, `TestJSONMatchesEncodingJSON`, `TestJSONEdgeCases` and the two fuzz targets.
 - **The calls follow the document's fields**: `WritePart` for each part, then `WriteChildren` and `WriteWarnings` (each any number of times), then `Close`. A call out of that order, or after `Close`, is an error and writes nothing. Of the head, a `Renderer` takes `Source` only (a child written as a document of its own, `Separate`, begins with the line that names it); a `JSONWriter` takes the fields before the parts. A `Renderer`'s `WriteWarnings` writes nothing: Markdown and text have no warnings.
-- **Nothing is written before the first call**, so a program that fails to read the first part leaves its output as it was. What a call gives is passed on to the writer before it returns, but for the footnotes a `Renderer` holds back; an error once something is written leaves the output cut short. A `JSONWriter` passes its JSON on at the start of any element of a list once 32 KiB are waiting: it holds about one block, row or cell beyond that.
-- **Nothing of a part is kept** once `WritePart` returns, but the footnotes a `Renderer` holds back: it copies their blocks, which share their text, spans and table with the part, and those must not be changed before `Close`.
+- **Nothing is written before the first call**, so a program that fails to read the first part leaves its output as it was. What a call gives is passed on to the writer before it returns, but for the footnotes a `Renderer` holds back and the line for pictures at the end of a part; an error once something is written leaves the output cut short. A `JSONWriter` passes its JSON on at the start of any element of a list once 32 KiB are waiting: it holds about one block, row or cell beyond that.
+- **Nothing of a part is kept** once `WritePart` returns, but the number of pictures in a row with nothing to say of them and the footnotes a `Renderer` holds back: it copies their blocks, which share their text, spans and table with the part, and those must not be changed before `Close`.
 
 ### Decompression
 

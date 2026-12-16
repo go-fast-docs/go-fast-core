@@ -154,7 +154,8 @@ func TestMarkdown(t *testing.T) {
 | EMEA | 1\|2 |
 | APAC | 3<br>4 |
 
-![Revenue chart](obj-12)
+<!-- image -->
+Revenue chart
 
 ` + "```go\nx := 1\n```" + `
 
@@ -186,7 +187,7 @@ func TestRenderOptions(t *testing.T) {
 	if !strings.HasPrefix(md.String(), "<!-- page 40 -->\n\nACME Confidential\n\n# Q3 Report") {
 		t.Errorf("markdown starts %q", md.String()[:60])
 	}
-	if !strings.Contains(md.String(), "\n\n<!-- page 42 -->\n\n![Revenue chart]") {
+	if !strings.Contains(md.String(), "\n\n<!-- page 42 -->\n\n<!-- image -->\nRevenue chart") {
 		t.Error("markdown lacks second part marker with blank lines around it")
 	}
 	if !strings.HasPrefix(txt.String(), "[page 40]\n\nACME Confidential\n\n") || !strings.Contains(txt.String(), "\n\n[page 42]\n\n") {

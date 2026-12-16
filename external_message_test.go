@@ -31,7 +31,14 @@ func TestImageHref(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := doc.Markdown()
-	want := "[![Logo](media/logo.png)](<https://example.org/a b>)\n\n![](media/plain.png)\n"
+	// Neither picture has an address: the link is kept, under its text.
+	want := "<!-- image -->\n[Logo](<https://example.org/a b>)\n\n<!-- image -->\n"
+	if md != want {
+		t.Errorf("Markdown:\n%q\nwant\n%q", md, want)
+	}
+	doc.Parts[0].Blocks[0].Image.Src, doc.Parts[0].Blocks[1].Image.Src = "images/1 (2).png", "images/2.png"
+	md = doc.Markdown()
+	want = "[![Logo](<images/1 (2).png>)](<https://example.org/a b>)\n\n![](images/2.png)\n"
 	if md != want {
 		t.Errorf("Markdown:\n%q\nwant\n%q", md, want)
 	}
