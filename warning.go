@@ -40,6 +40,18 @@ const (
 	// It is reported whatever Options.Images is set to.
 	WarnPartImageOnly = "part.image_only"
 
+	// WarnPartImageText: pictures cover at least half of the page, and at
+	// least half of its characters have no ink or lie under a picture
+	// painted after them. This is what a scanned page that holds its text
+	// looks like. The text is in the output as any other; on such a page
+	// it normally comes from the text recognition of another program, and
+	// can be wrong or incomplete. The message gives the share of the page
+	// that is covered and the number of characters, and says nothing of
+	// whether the text is right. It is reported whatever Options.Images is
+	// set to. AttrTextUnder gives the number for each picture. Severity
+	// info.
+	WarnPartImageText = "part.image_text"
+
 	// WarnTextUnmappedGlyphs: some text has no Unicode mapping in the
 	// source and appears as U+FFFD or is absent.
 	WarnTextUnmappedGlyphs = "text.unmapped_glyphs"
@@ -107,6 +119,14 @@ const (
 	// (ImagesData) and an image uses an encoding the extractor cannot
 	// deliver; its block is present without data.
 	WarnImageUnsupportedEncoding = "image.unsupported_encoding"
+	// WarnImageAsStored: the data of an image (ImagesData) is not the
+	// picture as the document shows it: it is cropped, turned or mirrored
+	// there, or is a JPEG of printing inks (CMYK), and the extractor gives
+	// it as the file stores it, with the ID and the size of that. A PDF can
+	// also give it other colours or a mask, which are then not in the data.
+	// The message says how many images of the part, and why the first;
+	// worded by picture.AsStored. Severity warning.
+	WarnImageAsStored = "image.as_stored"
 
 	// WarnInputRepaired: the input was structurally damaged and was read
 	// by a recovery path. Severity info if nothing is known to be lost.

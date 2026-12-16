@@ -51,3 +51,4 @@
 ./numbering FuzzNumbering
 ./opc FuzzOwnParts
 ./opc FuzzOpen
+./picture FuzzShown

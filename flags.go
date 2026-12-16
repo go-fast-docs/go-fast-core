@@ -61,6 +61,16 @@ func AddUnusedMastersFlag(fs *flag.FlagSet) *bool {
 		"in presentations, also read the masters, layouts and master pages that no slide or page uses, into the stored part as stored data of kind master (in Markdown and text, shown with -stored or -stored=master)")
 }
 
+// AddSkipScanImagesFlag defines -skip-scan-images on fs, the flag of
+// go-fast-pdf's command, and returns its value, for the field
+// SkipScanImages of that library's extractor. It is not in Options: only
+// go-fast-pdf has such pages. The command gofast has the flag too, and
+// hands it on.
+func AddSkipScanImagesFlag(fs *flag.FlagSet) *int {
+	return fs.Int("skip-scan-images", 0,
+		"with the data of pictures, hold back that of the pictures on scanned pages that hold at least this many characters of text under them, such as 200 (0: hold back none); the pictures are still listed, with no_data. Such text comes from the text recognition of another program and can be wrong, and a figure, an equation or a signature is in the picture alone")
+}
+
 // AddSpansFlag defines -spans on fs, the flag every command has for
 // Options.Spans. more is what holds for the command's own formats, put
 // after the shared words, or "". It returns the flag's value; that for

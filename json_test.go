@@ -259,7 +259,7 @@ func TestJSONMirror(t *testing.T) {
 // leave it at 248 bytes or less.
 func TestModelLayout(t *testing.T) {
 	for _, v := range []any{Document{}, Part{}, Block{}, Source{}, ChildPlace{}, Metadata{}, OutlineItem{},
-		Span{}, Table{}, CellDetail{}, Merge{}, Image{}, Location{}, Rect{}, Warning{}, DisplayCells{}} {
+		Span{}, Table{}, CellDetail{}, Merge{}, Image{}, ImageCrop{}, Location{}, Rect{}, Warning{}, DisplayCells{}} {
 		typ := reflect.TypeOf(v)
 		var sum uintptr
 		for i := range typ.NumField() {
@@ -293,7 +293,7 @@ func TestJSONNoMarshaler(t *testing.T) {
 	marshaler := reflect.TypeFor[json.Marshaler]()
 	text := reflect.TypeFor[interface{ MarshalText() ([]byte, error) }]()
 	for _, v := range []any{Document{}, Part{}, Block{}, Source{}, Metadata{}, OutlineItem{}, Span{},
-		Table{}, CellDetail{}, Merge{}, Image{}, Location{}, Rect{}, Warning{}, DisplayCells{}} {
+		Table{}, CellDetail{}, Merge{}, Image{}, ImageCrop{}, Location{}, Rect{}, Warning{}, DisplayCells{}} {
 		typ := reflect.TypeOf(v)
 		for _, t2 := range []reflect.Type{typ, reflect.PointerTo(typ)} {
 			if t2.Implements(marshaler) || t2.Implements(text) {
@@ -706,6 +706,9 @@ func TestJSONEdgeCases(t *testing.T) {
 				{Kind: KindTable, Table: table, Loc: Location{BBox: Rect{X0: math.Copysign(0, -1)}}},
 				{Kind: KindImage, Image: &Image{ID: "i1", MIME: "image/png", Width: 3, Height: 4, Data: []byte{0, 1, 2, 250}, Href: "a&b"}},
 				{Kind: KindImage, Image: &Image{}},
+				{Kind: KindImage, Image: &Image{ID: "i1-crop1-0-2-3", Width: 2, Height: 3, Crop: &ImageCrop{Left: .33421, Bottom: .25, Width: 3, Height: 4}}},
+				{Kind: KindImage, Image: &Image{Crop: &ImageCrop{Top: 1, Right: 1e-5}, Data: []byte{1}}},
+				{Kind: KindImage, Image: &Image{Crop: &ImageCrop{}}},
 				{Kind: KindThematicBreak, Origin: 7, Continued: true},
 				{Kind: KindUnknown, Attrs: map[string]string{"z": "", "a\u2028": "<"}},
 			},

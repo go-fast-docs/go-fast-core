@@ -150,10 +150,16 @@ func TestMarkdownNoEmphasis(t *testing.T) {
 	}
 }
 
-// The time inline Markdown takes grows with the text, whatever it holds.
+// The time inline Markdown takes grows with the text, whatever it holds. The
+// race detector makes it 15 to 20 times slower, which says nothing about the
+// growth: it gets less text, and the run without it gets all.
 func TestMarkdownInlineTime(t *testing.T) {
+	size := 4 << 20
+	if raceEnabled {
+		size = 256 << 10
+	}
 	for name, piece := range map[string]string{"line ends": "\n", "marks": "*_~`", "tags": "<a", "brackets": "](", "rules": "***\n \n"} {
-		b := Block{Kind: KindParagraph, Text: "a" + strings.Repeat(piece, 4<<20/len(piece)) + "a"}
+		b := Block{Kind: KindParagraph, Text: "a" + strings.Repeat(piece, size/len(piece)) + "a"}
 		for i := 0; i+16 < len(b.Text); i += 4096 {
 			b.Spans = append(b.Spans, Span{Start: i, End: i + 8, Style: StyleBold | StyleItalic | StyleStrike, Href: "u"})
 		}

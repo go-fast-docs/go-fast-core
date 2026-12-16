@@ -180,6 +180,18 @@ const (
 	// whose value the block is (a PDF form field, a Word form field or
 	// content control).
 	AttrField = "field"
+	// AttrTextUnder is set on an image that lies over text its page does
+	// not show: how many characters in its box have no ink or are covered
+	// by it, in decimal ("1975"). They are in the text of the document.
+	// An image without it has none, unless limit.exceeded on its part says
+	// that not all images were compared with the text. See WarnPartImageText.
+	AttrTextUnder = "text_under"
+	// AttrNoData is set on an image whose data was asked for (ImagesData)
+	// and is held back by another setting of the caller: the code of the
+	// warning on its part that the setting goes by
+	// (WarnPartImageText). An image without it that has no data has none
+	// for another reason: an earlier block has it, or a warning says why.
+	AttrNoData = "no_data"
 )
 
 // The values of Attrs[AttrStored], Attrs[AttrNoteType] and Attrs[AttrRole]
@@ -560,11 +572,36 @@ type Merge struct {
 	ColSpan int `json:"col_span"`
 }
 
+// ImageCrop is what a document cuts off an image it shows. The file keeps
+// the image whole: there is more in it than the document shows.
+type ImageCrop struct {
+	// Left, Top, Right and Bottom are how much is cut at each side: parts
+	// of the width and the height of the image as it is stored, not
+	// turned, from 0 to 1, rounded to five decimals. The file states them
+	// so, or as lengths, of which the extractor makes parts. What is cut
+	// is to the pixel nearest to each.
+	Left   float64 `json:"left,omitempty"`
+	Top    float64 `json:"top,omitempty"`
+	Right  float64 `json:"right,omitempty"`
+	Bottom float64 `json:"bottom,omitempty"`
+	// Width and Height are the size of the image as it is stored, in
+	// pixels, 0 if unknown.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+}
+
 // Image describes an image referenced by a KindImage block.
 type Image struct {
 	// ID identifies the image resource within the document. Equal IDs
 	// mean equal bytes, and several blocks may share one ID (a logo on
-	// every page). It is not a per-block identifier.
+	// every page). It is not a per-block identifier. An image that the
+	// document shows turned or mirrored has the position after the name
+	// of the resource ("image1.jpeg-r90", "-r180", "-r270" for a turn
+	// clockwise, "-m" for a mirror, "-m90", "-m180", "-m270" for a mirror
+	// and then a turn): a resource shown in two positions is two images.
+	// One the document crops has the pixels that are left before that:
+	// "image1.jpeg-crop120-80-640-480" is 640 by 480 of them, from 120
+	// right of and 80 below the corner of the image stored.
 	ID   string `json:"id,omitempty"`
 	MIME string `json:"mime,omitempty"`
 	// Src is where the picture can be opened when its ID is not itself an
@@ -573,9 +610,13 @@ type Image struct {
 	// one beside the page that names it), or an address of the web the
 	// source gives in another form. Empty when none is known.
 	Src string `json:"src,omitempty"`
-	// Width and Height are in pixels, 0 if unknown.
+	// Width and Height are in pixels, 0 if unknown: those of the image as
+	// it is shown, where the ID has a position or a crop.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
+	// Crop is what the document cuts off the image where it shows it, nil
+	// where it cuts nothing.
+	Crop *ImageCrop `json:"crop,omitempty"`
 	// Data holds the encoded image bytes when the extractor was asked for
 	// them. Serialized as base64. When several blocks share an ID, Data is
 	// guaranteed only on the first of them in document order; later ones

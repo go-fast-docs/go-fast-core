@@ -1,6 +1,10 @@
 package gofastcore
 
-import "context"
+import (
+	"context"
+	"math"
+	"sync/atomic"
+)
 
 // DecodeBudget counts the bytes a document and the documents embedded in
 // it may still decompress, against Limits.MaxDecodedBytes.
@@ -30,6 +34,34 @@ import "context"
 // concurrent use.
 type DecodeBudget struct {
 	b TextBudget // the same counting
+	// pictures is what is left for the pictures of the outermost document
+	// and all those embedded in it.
+	pictures *pictureRoom
+}
+
+// pictureWork is how many times the limit on decompressed bytes may be
+// decoded and made for pictures: the pixels of a picture are many times
+// the bytes it is stored in, and each is let go once its file is written.
+const pictureWork = 8
+
+// pictureRoom is what is left for pictures under a limit on decompressed
+// bytes. It is apart from what that leaves the document, and follows from
+// it.
+type pictureRoom struct {
+	work atomic.Int64 // what making pictures counts for: pictureWork times the limit
+	data atomic.Int64 // the bytes of pictures handed on besides those stored: the limit
+}
+
+// roomFor returns the room for pictures under a limit.
+func roomFor(limit int64) *pictureRoom {
+	r := &pictureRoom{}
+	limit = max(limit, 0)
+	r.data.Store(limit)
+	if limit > math.MaxInt64/pictureWork {
+		limit = math.MaxInt64 / pictureWork
+	}
+	r.work.Store(pictureWork * limit)
+	return r
 }
 
 type decodeBudgetKey struct{}
@@ -45,6 +77,9 @@ func WithDecodeBudget(ctx context.Context, limits Limits, def int64) (context.Co
 	if parent, ok := ctx.Value(decodeBudgetKey{}).(*DecodeBudget); ok && parent != nil {
 		d.b.parent = &parent.b
 		d.b.limit = min(d.b.limit, max(parent.Left(), 0))
+		d.pictures = parent.pictures
+	} else {
+		d.pictures = roomFor(d.b.limit)
 	}
 	d.b.left.Store(d.b.limit)
 	return context.WithValue(ctx, decodeBudgetKey{}, d), d
@@ -60,6 +95,76 @@ func DecodeBudgetFrom(ctx context.Context) *DecodeBudget {
 // they were there to take.
 func (d *DecodeBudget) Take(n int64) bool {
 	return d == nil || n <= 0 || d.b.left.Add(-n) >= 0
+}
+
+// TakePicture takes from the room for pictures what making one counts
+// for, and reports whether it was there. held is the most memory that
+// making it takes at once, which may not be more than the room that is
+// left either. A picture there is no room for takes nothing, and is given
+// as it is stored.
+//
+// What is decoded and made so that pictures are given as their document
+// shows them is counted apart from the bytes the document decompresses,
+// so that no text is lost to a picture: up to 8 times the limit of the
+// outermost document, which that document and all those embedded in it
+// share. What a picture counts for is in package picture (Floor). An
+// extractor that learns only as it goes what a picture takes takes it in
+// steps, each within PictureLeft.
+func (d *DecodeBudget) TakePicture(held, counts int64) bool {
+	if d == nil {
+		return true
+	}
+	if d.pictures == nil {
+		return false // not of WithDecodeBudget: it has no bytes either
+	}
+	for {
+		l := d.pictures.work.Load()
+		if max(held, counts) > l {
+			return false
+		}
+		if d.pictures.work.CompareAndSwap(l, l-max(counts, 0)) {
+			return true
+		}
+	}
+}
+
+// PictureLeft returns what is left of the room of TakePicture.
+func (d *DecodeBudget) PictureLeft() int64 {
+	switch {
+	case d == nil:
+		return math.MaxInt64
+	case d.pictures == nil:
+		return 0
+	}
+	return d.pictures.work.Load()
+}
+
+// TakePictureData takes n from the room for the data of pictures that is
+// handed on besides that of each picture as it is stored, and reports
+// whether it was there. The first that does not fit ends it: there is
+// none after that.
+//
+// The room is the limit of the outermost document, and is shared as that
+// of TakePicture is. The bytes of the pictures as they are stored are not
+// counted in it: the document decompresses them, so they are in what it
+// takes (Take).
+func (d *DecodeBudget) TakePictureData(n int64) bool {
+	if d == nil {
+		return true
+	}
+	return d.pictures != nil && d.pictures.data.Add(-max(n, 0)) >= 0
+}
+
+// PictureDataLeft returns what is left of the room of TakePictureData, 0
+// where it has ended.
+func (d *DecodeBudget) PictureDataLeft() int64 {
+	switch {
+	case d == nil:
+		return math.MaxInt64
+	case d.pictures == nil:
+		return 0
+	}
+	return max(d.pictures.data.Load(), 0)
 }
 
 // Settle takes from the budget what is needed for Left to be at most left,

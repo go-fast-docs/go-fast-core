@@ -114,9 +114,15 @@ import (
 // Attrs["language"] to Block.Language ("language" on the block), and
 // Validate rejects the attribute and a language on any other kind.
 //
+// 0.5 (2026-12-16): Image.ID, Width, Height and Data are of the image as
+// the document shows it, cropped, turned and mirrored, where they were of
+// the image as the file stores it: an ID can have the pixels that are left
+// and the position after the name of the resource, or -r0 where that name
+// itself ends so. Added: Image.Crop.
+//
 // The schema version is not the module version: module v0.3.0 writes
 // schema 0.4.
-const SchemaVersion = "0.4"
+const SchemaVersion = "0.5"
 
 // Document is the output of every go-fast-* extractor.
 type Document struct {
