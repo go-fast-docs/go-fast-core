@@ -17,7 +17,7 @@ import (
 type Marks struct {
 	mu   sync.Mutex
 	m    map[*gofastcore.Image]mark
-	long map[string]string // storedID
+	long map[string]string // StoredID
 }
 
 // mark is the part of a picture that is shown, its position, and what it
@@ -86,7 +86,7 @@ func (m *Marks) Place(img *gofastcore.Image, format string, c Cut, t Turn) {
 		return // a picture outside the document keeps its address
 	}
 	long := len(img.ID) > maxID
-	img.ID = m.storedID(img.ID)
+	img.ID = m.StoredID(img.ID)
 	k := mark{id: img.ID, inks: format == CMYK, width: img.Width, height: img.Height}
 	k.cut(img, c, t)
 	switch {
@@ -157,7 +157,7 @@ func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
 		return
 	}
 	long := len(img.ID) > maxID
-	img.ID = m.storedID(img.ID)
+	img.ID = m.StoredID(img.ID)
 	k := mark{id: img.ID, as: img.MIME, width: img.Width, height: img.Height, src: src, does: ofBitmap}
 	img.Width, img.Height = src.Size()
 	k.cut(img, c, t)
@@ -191,7 +191,7 @@ func (m *Marks) Keep(img *gofastcore.Image, why string) {
 	if img.ID == "" || img.Address() != "" {
 		return
 	}
-	img.ID = m.storedID(img.ID)
+	img.ID = m.StoredID(img.ID)
 	m.mark(img, mark{id: img.ID, width: img.Width, height: img.Height, why: why})
 }
 

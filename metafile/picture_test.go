@@ -174,19 +174,21 @@ func TestAround(t *testing.T) {
 	all := [4]int{0, 0, 60, 40}
 	put := func(e *emfFile) *emfFile { return e.stretch(m, 24, false, copies, all, 0, 0, 120, 80) }
 	for name, e := range map[string]*emfFile{
-		"a ground":               put(drawing().rect(0xFFFFFF, false, 0, 0, 120, 80)),
-		"a ground of a path":     put(drawing().rect(0xFF, false, 0, 0, 0, 0).rec(emrBeginPath, nil).rec(emrMoveToEx, []int{0, 0}).points(emrPolylineTo16, 120, 0, 120, 80, 0, 80).rec(emrEndPath, nil).rec(emrFillPath, []int{0, 0, 119, 79})),
-		"a frame":                put(drawing()).rect(-1, true, 0, 0, 120, 80),
-		"a line at the edge":     put(drawing()).rec(emrMoveToEx, []int{0, 79}).rec(emrLineTo, []int{120, 79}),
-		"what paints nothing":    put(drawing()).rect(-1, false, 10, 10, 60, 60),
-		"what is outside":        put(drawing()).rect(0xFF, true, 200, 10, 260, 60),
-		"blank text":             put(drawing()).text(20, 20, " \u00A0", nil),
-		"a clip as large":        put(drawing().rec(emrIntersectClipRect, []int{0, 0, 120, 80})),
-		"a clip that is undone":  put(drawing().rec(emrSaveDC, nil).rec(emrIntersectClipRect, []int{0, 0, 20, 20}).rec(emrRestoreDC, []int{-1})),
-		"a clip of a path":       put(drawing().rec(emrBeginPath, nil).rec(emrMoveToEx, []int{0, 0}).points(emrPolylineTo16, 120, 0, 120, 80, 0, 80).rec(emrEndPath, nil).rec(emrSelectClipPath, []int{5})),
-		"a region":               put(drawing().region(0, 0, 120, 80)),
-		"the same before":        put(put(drawing())),
-		"an operation of no use": put(drawing()).stretch(m, 24, false, 0x00AA0029, all, 0, 0, 120, 80),
+		"a ground":                put(drawing().rect(0xFFFFFF, false, 0, 0, 120, 80)),
+		"a ground of a path":      put(drawing().rect(0xFF, false, 0, 0, 0, 0).rec(emrBeginPath, nil).rec(emrMoveToEx, []int{0, 0}).points(emrPolylineTo16, 120, 0, 120, 80, 0, 80).rec(emrEndPath, nil).rec(emrFillPath, []int{0, 0, 119, 79})),
+		"a frame":                 put(drawing()).rect(-1, true, 0, 0, 120, 80),
+		"a line at the edge":      put(drawing()).rec(emrMoveToEx, []int{0, 79}).rec(emrLineTo, []int{120, 79}),
+		"what paints nothing":     put(drawing()).rect(-1, false, 10, 10, 60, 60),
+		"what is outside":         put(drawing()).rect(0xFF, true, 200, 10, 260, 60),
+		"blank text":              put(drawing()).text(20, 20, " \u00A0", nil),
+		"a clip as large":         put(drawing().rec(emrIntersectClipRect, []int{0, 0, 120, 80})),
+		"a clip that is undone":   put(drawing().rec(emrSaveDC, nil).rec(emrIntersectClipRect, []int{0, 0, 20, 20}).rec(emrRestoreDC, []int{-1})),
+		"a clip of a path":        put(drawing().rec(emrBeginPath, nil).rec(emrMoveToEx, []int{0, 0}).points(emrPolylineTo16, 120, 0, 120, 80, 0, 80).rec(emrEndPath, nil).rec(emrSelectClipPath, []int{5})),
+		"a region":                put(drawing().region(0, 0, 120, 80)),
+		"text of a path given up": put(drawing()).font(1, -20, 0, 0, "Arial").rec(emrBeginPath, nil).text(20, 20, "label", nil).rec(emrAbortPath, nil),
+		"a ground that is larger": drawing().rect(0xFF, false, -60, -80, 240, 160).stretch(m, 24, false, copies, all, 40, 30, 40, 20),
+		"the same before":         put(put(drawing())),
+		"an operation of no use":  put(drawing()).stretch(m, 24, false, 0x00AA0029, all, 0, 0, 120, 80),
 	} {
 		shows(t, name, e.bytes(), m)
 	}
@@ -196,6 +198,16 @@ func TestAround(t *testing.T) {
 	last := put(drawing()).bytes()
 	for name, data := range map[string][]byte{
 		"text":                       put(drawing()).text(20, 20, "label", nil).bytes(),
+		"text of a path":             put(drawing()).rec(emrBeginPath, nil).text(20, 20, "label", nil).rec(emrEndPath, nil).rec(emrFillPath, []int{0, 0, 119, 79}).bytes(),
+		"a clip of text":             put(drawing().rec(emrBeginPath, nil).text(20, 20, "label", nil).rec(emrEndPath, nil).rec(emrSelectClipPath, []int{rgnCopy})).bytes(),
+		"text of glyph numbers":      put(drawing()).glyphs(20, 20, "label").bytes(),
+		"glyph numbers of a path":    put(drawing()).rec(emrBeginPath, nil).glyphs(20, 20, "label").rec(emrEndPath, nil).rec(emrFillPath, []int{0, 0, 119, 79}).bytes(),
+		"glyph numbers, WMF":         placedWMF().stretch(m, 24, all, 0, 0, 120, 80).rec(metaExtTextOut, []int{20, 20, 4, etoGlyphIndex}, 'a', 'b', 'c', 'd').bytes(),
+		"a string past its record":   put(drawing()).past(20, 20, "label").bytes(),
+		"one past its record, WMF":   placedWMF().stretch(m, 24, all, 0, 0, 120, 80).rec(metaTextOut, []int{900}, 'a', 'b', 'c', 'd').bytes(),
+		"a clip of most of a side":   drawing().rec(emrIntersectClipRect, []int{0, 0, 120, 1}).stretch(m, 24, false, copies, all, 0, 0, 120, 2).bytes(),
+		"lines away from it":         drawing().stretch(m, 24, false, copies, all, 0, 0, 40, 40).rec(emrMoveToEx, []int{70, 60}).rec(emrLineTo, []int{71, 61}).bytes(),
+		"beside the box":             drawing().stretch(m, 24, false, copies, all, 150, 0, 120, 80).bytes(),
 		"an area":                    put(drawing()).rect(0xFF, false, 10, 10, 60, 60).bytes(),
 		"a line across":              put(drawing()).rec(emrMoveToEx, []int{0, 40}).rec(emrLineTo, []int{120, 40}).bytes(),
 		"a circle before":            put(drawing().rect(0xFF, false, 0, 0, 1, 1).rec(emrEllipse, []int{-20, -20, 140, 100})).bytes(),
@@ -304,6 +316,12 @@ func TestStrips(t *testing.T) {
 	if read(t, "apart", apart.bytes()).Picture != nil {
 		t.Error("strips with room between them are one picture")
 	}
+	// Of two of as many pixels one is nine times as wide.
+	scales := drawing().stretch(strip(image.Rect(0, 0, 30, 40)), 24, false, copies, [4]int{0, 0, 30, 40}, 0, 0, 12, 80).
+		stretch(strip(image.Rect(30, 0, 60, 40)), 24, false, copies, [4]int{0, 0, 30, 40}, 12, 0, 108, 80)
+	if read(t, "scales", scales.bytes()).Picture != nil {
+		t.Error("strips in two scales are one picture")
+	}
 	long := &emfFile{w: 1200, h: 80}
 	for i := range maxPieces + 1 {
 		long.stretch(strip(image.Rect(0, 0, 1, 1)), 24, false, copies, [4]int{0, 0, 1, 1}, i, 0, 1, 80)
@@ -387,13 +405,13 @@ func TestPlace(t *testing.T) {
 	data := drawing().stretch(m, 24, false, copies, [4]int{0, 0, 60, 40}, 60, 0, 60, 80).bytes()
 	whole := func(mode bool, data []byte, c picture.Cut, turn picture.Turn) (*gofastcore.Image, []gofastcore.Warning) {
 		i := read(t, "place", data)
-		img := &gofastcore.Image{ID: "word/media/image3.emf", MIME: "image/emf", Width: 120, Height: 80}
+		img := &gofastcore.Image{ID: "word/media/image3.emf", MIME: "image/x-emf", Width: 120, Height: 80}
 		if mode {
 			img.Data = data
 		}
 		marks := &picture.Marks{}
-		i.Place(marks, img, c, turn)
 		part := &gofastcore.Part{Blocks: []gofastcore.Block{{Kind: gofastcore.KindImage, Image: img}}}
+		i.Place(marks, &part.Blocks[0], img.ID, c, turn)
 		d := picture.NewDelivery(context.Background(), 2)
 		defer d.Close()
 		d.Part(part, marks, nil)

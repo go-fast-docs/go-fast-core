@@ -79,15 +79,17 @@ const asStored = "-r0"
 // shown as stored share one, and a name can be of 64 KB.
 const maxID = 256
 
-// storedID returns the ID of a picture shown as it is stored, whose
-// resource is id. Those of one document share a long one.
-func (m *Marks) storedID(id string) string {
+// StoredID returns the ID of a picture shown as it is stored, whose
+// resource is id: what Place makes of it where nothing is cut or turned,
+// for what names the picture beside its block.
+func (m *Marks) StoredID(id string) string {
 	if !endsAsShown(id) {
 		return id
 	}
 	if m == nil || len(id) <= maxID {
 		return id + asStored
 	}
+	// Those of one document share a long one.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.long[id]

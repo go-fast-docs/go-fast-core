@@ -135,9 +135,6 @@ func playEMF(p *player) (plusOnly bool) {
 		p.whole = box{float64(i32(b, 8)), float64(i32(b, 12)), float64(i32(b, 16)) + 1, float64(i32(b, 20)) + 1}
 	}
 	for at := 0; at+8 <= len(b); {
-		if p.ended() {
-			return false
-		}
 		size := u32(b, at+4)
 		if size < 8 || size&3 != 0 {
 			p.damaged = true
@@ -145,6 +142,9 @@ func playEMF(p *player) (plusOnly bool) {
 		}
 		if int64(size) > int64(len(b)-at) {
 			p.damaged = true
+			return false
+		}
+		if p.next(int(size)) {
 			return false
 		}
 		r := b[at : at+int(size)]
@@ -313,13 +313,13 @@ func (e *emf) record(kind uint32, r []byte, at int) {
 		e.blt(kind, r, at)
 
 	case emrExtTextOutA, emrExtTextOutW: // Bounds, iGraphicsMode, exScale, eyScale, EmrText
-		e.extTextOut(r, 36, kind == emrExtTextOutW)
+		e.extTextOut(r, 36, kind == emrExtTextOutW, int64(len(r)))
 	case emrPolyTextOutA, emrPolyTextOutW: // as before, with cStrings and as many EmrText
-		// Objects can share a string: no more is read of all than a record
-		// in which each has its own could hold.
-		read := 0
-		for i, at := 0, 40; i < i32(r, 36) && at+40 <= len(r) && read <= len(r); i, at = i+1, at+40 {
-			read += e.extTextOut(r, at, kind == emrPolyTextOutW)
+		// Objects can share a string: no more is read of all than the bytes
+		// of the record, which is what each with its own would come to.
+		room := int64(len(r))
+		for i, at := 0, 40; i < i32(r, 36) && at+40 <= len(r) && !e.ended(40); i, at = i+1, at+40 {
+			room -= e.extTextOut(r, at, kind == emrPolyTextOutW, room)
 		}
 	case emrSmallTextOut:
 		e.smallTextOut(r)
@@ -456,8 +456,9 @@ func field(r []byte, at, i int) span {
 
 // extTextOut plays the EmrText object at the byte at of the record r
 // ([MS-EMF] 2.2.5): Reference, Chars, offString, Options, Rectangle, offDx. It
-// returns the bytes it read of strings and distances.
-func (e *emf) extTextOut(r []byte, at int, unicode bool) int {
+// returns the bytes it read of strings and distances, which are no more
+// than room: a string that has no room is not read.
+func (e *emf) extTextOut(r []byte, at int, unicode bool, room int64) int64 {
 	options := u32(r, at+16)
 	if options&etoOpaque != 0 {
 		b, along := e.rect(float64(i32(r, at+20)), float64(i32(r, at+24)), float64(i32(r, at+28)), float64(i32(r, at+32)))
@@ -470,7 +471,11 @@ func (e *emf) extTextOut(r []byte, at int, unicode bool) int {
 		size = 2
 	}
 	count, from := int64(u32(r, at+8)), int64(u32(r, at+12))
-	if count == 0 || from+count*size > int64(len(r)) || options&etoGlyphIndex != 0 {
+	if count == 0 {
+		return 0
+	}
+	if from+count*size > int64(len(r)) || count*size > room || options&etoGlyphIndex != 0 {
+		e.unreadable()
 		return 0
 	}
 	var a advance
@@ -479,9 +484,12 @@ func (e *emf) extTextOut(r []byte, at int, unicode bool) int {
 		step = 8
 	}
 	read := count * size
-	if dx := int64(u32(r, at+36)); dx != 0 && dx+count*step <= int64(len(r)) {
+	if dx := int64(u32(r, at+36)); dx != 0 && dx+count*step <= int64(len(r)) && read+count*step <= room {
 		a.stated, read = true, read+count*step
 		for i := range count {
+			if i&0x3FFF == 0x3FFF && e.ended(int(0x4000*step)) {
+				return read
+			}
 			d := i32(r, int(dx+i*step))
 			a.sum, a.open = a.sum+float64(d), d == 0
 		}
@@ -491,7 +499,7 @@ func (e *emf) extTextOut(r []byte, at int, unicode bool) int {
 		letters = e.wide
 	}
 	e.long(r[from:], int(size), int(count), float64(i32(r, at)), float64(i32(r, at+4)), a, letters)
-	return int(read)
+	return read
 }
 
 // smallTextOut is EMR_SMALLTEXTOUT ([MS-EMF] 2.3.5.37): x, y, cChars,
@@ -505,7 +513,11 @@ func (e *emf) smallTextOut(r []byte) {
 	if options&etoSmallChars != 0 {
 		size = 1
 	}
-	if count == 0 || from+count*size > int64(len(r)) || options&etoGlyphIndex != 0 {
+	if count == 0 {
+		return
+	}
+	if from+count*size > int64(len(r)) || options&etoGlyphIndex != 0 {
+		e.unreadable()
 		return
 	}
 	letters := e.wide

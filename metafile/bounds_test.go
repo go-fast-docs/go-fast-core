@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	gofastcore "github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/limittest"
@@ -35,6 +35,15 @@ func hostile(size int) map[string][]byte {
 		apart = append(apart, new(emfFile).text(i*40, i%7*50, "ab", nil).recs...)
 	}
 	letters := strings.Repeat("\x80", size)
+	// Records of 4,000 letters, no two the same.
+	texts := bytes.Clone(emfHead)
+	for i := 0; len(texts) < size; i++ {
+		texts = append(texts, new(emfFile).text(0, i*40, varied(i, 4000), nil).recs...)
+	}
+	two := []int{0, 0, 1, 1, 1, 0, 0, 2}
+	for i := range 2 {
+		two = append(two, i*400, 0, size, 120, 0, 0, 0, 0, 0, 0)
+	}
 	points := make([]int, size/4)
 	for i := range points {
 		points[i] = i
@@ -66,6 +75,8 @@ func hostile(size int) map[string][]byte {
 		"letters, WMF":         inWMF(new(wmfFile).text(10, 10, "a", nil)),
 		"one long text":        append(bytes.Clone(emfHead), new(emfFile).rec(emrExtTextOutA, []int{0, 0, 1, 1, 1, 0, 0, 0, 0, size, 76, 0, 0, 0, 0, 0, 0}, []byte(letters)...).recs...),
 		"one long wide text":   append(bytes.Clone(emfHead), new(emfFile).text(0, 0, strings.Repeat("€", size/2), nil).recs...),
+		"long texts":           texts,
+		"two that share one":   append(bytes.Clone(emfHead), new(emfFile).rec(emrPolyTextOutA, two, []byte(letters)...).recs...),
 		"texts that share one": append(bytes.Clone(emfHead), new(emfFile).rec(emrPolyTextOutA, poly).recs...),
 		"points":               append(bytes.Clone(emfHead), new(emfFile).rec(emrPolyline, append([]int{0, 0, 1, 1, size / 8}, points...)).recs...),
 		"polygons":             append(bytes.Clone(emfHead), new(emfFile).rec(emrPolyPolygon16, append([]int{0, 0, 1, 1, 0, size / 4}, points...)).recs...),
@@ -90,41 +101,85 @@ func TestWork(t *testing.T) {
 		if len(p.saved) > maxSaved || len(o.pieces) > maxPieces || len(o.shapes) > maxShapes || len(l.seen) > maxSeen {
 			t.Errorf("%s: %d states, %d bitmaps, %d shapes, %d runs are kept", name, len(p.saved), len(o.pieces), len(o.shapes), len(l.seen))
 		}
-		// A byte of a code page is at most 3 of UTF-8.
-		if n := l.out.Len(); n > 3*len(data) {
+		if n := l.out.Len(); n > maxText {
 			t.Errorf("%s: %d bytes of text from %d", name, n, len(data))
 		}
 	}
 }
 
-// TestStops: the reading ends within 50 ms of its context, whatever it is
-// at, and so does the making of the picture.
+// varied returns n letters of three bytes of UTF-8, others for each seed.
+func varied(seed, n int) string {
+	out := make([]rune, n)
+	for i := range out {
+		out[i] = rune(0x4E00 + (seed*7919+i*31+i*i)%20000)
+	}
+	return string(out)
+}
+
+// ending is a context that ends once over says so. It counts how often it
+// was asked, and how often after its end.
+type ending struct {
+	context.Context
+	over         func() bool
+	asked, after int
+}
+
+func (c *ending) Err() error {
+	c.asked++
+	if !c.over() {
+		return nil
+	}
+	c.after++
+	return context.Canceled
+}
+
+// meter counts what the painters are given once over says so.
+type meter struct {
+	over  func() bool
+	n, at int // things, and bytes of text
+}
+
+func (m *meter) add(text int) {
+	if m.over() {
+		m.n, m.at = m.n+1, m.at+text
+	}
+}
+func (m *meter) shape(shape)    { m.add(0) }
+func (m *meter) bitmap(*bitmap) { m.add(0) }
+func (m *meter) text(r *run)    { m.add(len(r.text)) }
+
+// TestStops: a reading looks at its context in step with the bytes it goes
+// over, whatever they hold, and does little after the context has ended; and
+// so does the making of the picture, in step with the pixels.
 func TestStops(t *testing.T) {
-	stops := func(name string, run func(ctx context.Context) error) {
-		t.Helper()
-		const within = 50 * time.Millisecond
-		var took time.Duration
-		for range 3 { // another program can have the processor for a while
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Millisecond)
-			err := run(ctx)
-			deadline, _ := ctx.Deadline()
-			took = time.Since(deadline)
-			cancel()
-			if err == nil {
-				return // it was done before
+	const size = 1 << 19
+	for name, data := range hostile(size) {
+		play := func(end int) (*player, *ending, *meter) {
+			var p *player
+			over := func() bool { return p.work >= end }
+			ctx, m := &ending{Context: context.Background(), over: over}, &meter{over: over}
+			p = newPlayer(ctx, data, &one{}, &labels{}, m)
+			if isEMF(data) {
+				playEMF(p)
+			} else {
+				playWMF(p)
 			}
-			if !errors.Is(err, context.DeadlineExceeded) {
-				t.Errorf("%s: %v", name, err)
-				return
-			}
-			if took < within {
-				return
+			return p, ctx, m
+		}
+		whole, ctx, _ := play(math.MaxInt)
+		// A record of one long string is gone over too, not only met.
+		if want := len(data) / lookEvery / 2; ctx.asked < want || whole.work < len(data)-200 {
+			t.Errorf("%s: %d looks at %d bytes, want %d", name, ctx.asked, whole.work, want)
+		}
+		for _, part := range []int{1, 4, 7} {
+			end := whole.work / 8 * part
+			_, ctx, m := play(end)
+			// What is gone over between two looks, and one piece of text.
+			const most = lookEvery + 2*maxRun
+			if ctx.after != 1 || m.n > most/40+1 || m.at > 3*most {
+				t.Errorf("%s: after its end at %d of %d the context was asked %d times, %d things were painted and %d bytes of text", name, end, whole.work, ctx.after, m.n, m.at)
 			}
 		}
-		t.Errorf("%s: ended %v late", name, took)
-	}
-	for name, data := range hostile(16 << 20) {
-		stops(name, func(ctx context.Context) error { _, err := Read(ctx, data); return err })
 	}
 	for name, data := range vastPictures() {
 		p := read(t, name, data).Picture
@@ -132,7 +187,21 @@ func TestStops(t *testing.T) {
 			t.Errorf("%s: no picture", name)
 			continue
 		}
-		stops(name, func(ctx context.Context) error { _, err := p.Pixels(ctx, data); return err })
+		ctx := &ending{Context: context.Background(), over: func() bool { return false }}
+		if _, err := p.Pixels(ctx, data); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		w, h := p.Size()
+		if want := w * h >> 20; ctx.asked < want {
+			t.Errorf("%s: %d looks at %dx%d pixels, want %d", name, ctx.asked, w, h, want)
+		}
+		for _, end := range []int{1, ctx.asked / 2, ctx.asked} {
+			short := &ending{Context: context.Background()}
+			short.over = func() bool { return short.asked >= end }
+			if _, err := p.Pixels(short, data); !errors.Is(err, context.Canceled) || short.after > 2 {
+				t.Errorf("%s: ended at look %d of %d, and asked %d times after that: %v", name, end, ctx.asked, short.after, err)
+			}
+		}
 	}
 }
 
@@ -158,8 +227,8 @@ func vastPictures() map[string][]byte {
 // takes no more memory than its limit allows, and reading one that is full
 // of records no more than some times its size.
 func TestMemory(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
+	if testing.Short() || limittest.Race {
+		t.Skip("-short, or the race detector, which takes memory of its own")
 	}
 	const files = 70 // of 25 MB of pixels
 	for name, data := range vastPictures() {
@@ -174,8 +243,8 @@ func TestMemory(t *testing.T) {
 					return err
 				}
 				img := &gofastcore.Image{ID: strconv.Itoa(n) + ".emf", MIME: "image/emf", Data: data}
-				i.Place(marks, img, picture.Cut{}, 0)
 				part := &gofastcore.Part{Blocks: []gofastcore.Block{{Kind: gofastcore.KindImage, Image: img}}}
+				i.Place(marks, &part.Blocks[0], img.ID, picture.Cut{}, 0)
 				d.Part(part, marks, func() bool {
 					if given++; len(part.Warnings) > 0 && img.MIME == "image/emf" {
 						stored++
@@ -221,7 +290,7 @@ func FuzzRead(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if len(i.Text) > 3*len(data) || strings.ToValidUTF8(i.Text, "") != i.Text {
+		if len(i.Text) > min(3*len(data), maxText) || strings.ToValidUTF8(i.Text, "") != i.Text {
 			t.Fatalf("%d bytes of text from %d, or not UTF-8", len(i.Text), len(data))
 		}
 		if i.Picture == nil {

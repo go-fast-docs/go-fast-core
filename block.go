@@ -386,7 +386,8 @@ const (
 	// block, or with ImagesNone stands where that would, with the Loc and
 	// the Display reasons of it, and names the picture in
 	// Attrs[AttrPicture]. A drawing shown more than once has it at the
-	// first place only. Where the picture stands for an embedded document
+	// first place only, and at a later one that a renderer can give
+	// without those before. Where the picture stands for an embedded document
 	// that is read (Options.ReadsChild) there is none: the text is in the
 	// document.
 	NotePictureText = "picture_text"

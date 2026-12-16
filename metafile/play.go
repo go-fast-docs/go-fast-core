@@ -188,10 +188,14 @@ type player struct {
 	// damaged says that the records end before the metafile does.
 	damaged bool
 	records int
+	// work is how many bytes of records were gone over, looked what it was
+	// when the context was last looked at, and stopped that it had ended.
+	work, looked int
+	stopped      bool
 }
 
 // path is what BeginPath to EndPath draw: the box of it, and whether it is
-// one rectangle.
+// one rectangle. Of text the box is not known.
 type path struct {
 	where box
 	rect  bool
@@ -212,11 +216,28 @@ func newPlayer(ctx context.Context, file []byte, painters ...painter) *player {
 	return p
 }
 
-// ended reports whether the context has ended, which it looks at once in
-// 1024 records.
-func (p *player) ended() bool {
+// lookEvery is how many bytes of records are gone over between two looks at
+// the context. One record counts as recordCost bytes beside its own.
+const (
+	lookEvery  = 1 << 16
+	recordCost = 64
+)
+
+// next is called for each record, of size bytes, and reports whether the
+// context has ended.
+func (p *player) next(size int) bool {
 	p.records++
-	return p.records&1023 == 0 && p.ctx.Err() != nil
+	return p.ended(recordCost + size)
+}
+
+// ended is told of n more bytes that are gone over, and reports whether the
+// context has ended. What goes over a long record calls it on the way too,
+// so that the reading ends soon whatever the records hold.
+func (p *player) ended(n int) bool {
+	if p.work += n; p.work-p.looked >= lookEvery && !p.stopped {
+		p.looked, p.stopped = p.work, p.ctx.Err() != nil
+	}
+	return p.stopped
 }
 
 // page returns the map from the page to the device: from the window to
@@ -308,7 +329,7 @@ func (p *player) points(b []byte, count int, wide, on bool) (box, bool) {
 		add(p.x, p.y)
 	}
 	for i := range count {
-		if i&0xFFFF == 0xFFFF && p.ctx.Err() != nil {
+		if i&0xFFF == 0xFFF && p.ended(0x1000*size) {
 			break
 		}
 		add(point(b[i*size:], wide))
@@ -424,7 +445,9 @@ func (p *player) image(b *bitmap, x, y, w, h float64) {
 	along, down := math.Copysign(1, w)*math.Copysign(1, b.src.w), math.Copysign(1, h)*math.Copysign(1, b.src.h)
 	b.turn = picture.Of(m.a*along, m.b*along, m.c*down, m.d*down)
 	b.askew = !(m.b == 0 && m.c == 0 || m.a == 0 && m.d == 0)
-	b.hidden = p.bitten || !p.clip.covers(b.where, same*max(b.where.w(), b.where.h()))
+	// Of each side no more than the part same of its own length.
+	dx, dy := same*b.where.w(), same*b.where.h()
+	b.hidden = p.bitten || !p.clip.covers(box{b.where.x0 + dx, b.where.y0 + dy, b.where.x1 - dx, b.where.y1 - dy}, 0)
 	for _, to := range p.painters {
 		to.bitmap(b)
 	}

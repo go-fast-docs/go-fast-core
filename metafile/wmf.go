@@ -52,7 +52,6 @@ const (
 	metaExtFloodFill          = 0x0548
 	metaRoundRect             = 0x061C
 	metaPatBlt                = 0x061D
-	metaEscape                = 0x0626
 	metaCreateRegion          = 0x06FF
 	metaArc                   = 0x0817
 	metaPie                   = 0x081A
@@ -102,9 +101,6 @@ func playWMF(p *player) {
 	// HeaderSize of META_HEADER, in words ([MS-WMF] 2.3.2.2).
 	at := head + max(2*u16(b, head+2), 18)
 	for at+6 <= len(b) {
-		if p.ended() {
-			return
-		}
 		words := u32(b, at)
 		if words < 3 {
 			p.damaged = true
@@ -112,6 +108,9 @@ func playWMF(p *player) {
 		}
 		if int64(words)*2 > int64(len(b)-at) {
 			p.damaged = true
+			return
+		}
+		if p.next(2 * int(words)) {
 			return
 		}
 		function, r := u16(b, at+4), b[at+6:at+2*int(words)]
@@ -294,7 +293,11 @@ func (w *wmf) blt(function int, r []byte, at int) {
 func (w *wmf) textOut(r []byte) {
 	n := i16(r, 0)
 	at := 2 + (n+1)&^1
-	if n <= 0 || at+4 > len(r) {
+	if n == 0 {
+		return
+	}
+	if n < 0 || at+4 > len(r) {
+		w.unreadable()
 		return
 	}
 	w.write(w.decode(r[2:2+n]), n, float64(i16(r, at+2)), float64(i16(r, at)), advance{})
@@ -311,7 +314,11 @@ func (w *wmf) extTextOut(r []byte) {
 		}
 		at = 16
 	}
-	if n <= 0 || at+n > len(r) || options&etoGlyphIndex != 0 {
+	if n == 0 {
+		return
+	}
+	if n < 0 || at+n > len(r) || options&etoGlyphIndex != 0 {
+		w.unreadable()
 		return
 	}
 	var a advance

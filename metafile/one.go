@@ -48,14 +48,16 @@ func (o *one) bitmap(b *bitmap) {
 	}
 }
 
-func (o *one) text(r *run) { o.not = o.not || !r.blank() }
+// text makes the metafile a drawing, but for text in a path: that is seen
+// where the path is painted, which comes as a shape.
+func (o *one) text(r *run) { o.not = o.not || !r.path && !r.blank() }
 
 // What is as good as at the same place, in parts of the metafile.
 const (
 	near = 0.004 // the edges of two strips
-	same = 0.015 // a ground and the bitmap that covers it
-	rim  = 0.03  // a frame around it
-	thin = 0.02  // a line beside it
+	same = 0.015 // a ground and the edges of the bitmap on it
+	rim  = 0.03  // a frame around it, and how far from its edge a line is
+	thin = 0.02  // a line at its edge
 )
 
 // Picture is the one bitmap that a metafile paints: one, the strips it was
@@ -75,9 +77,10 @@ type Picture struct {
 //
 // It is one where nothing is painted but the bitmap, seen whole and
 // neither askew nor mixed with what is behind it, and beside it no more
-// than a ground of one colour that it covers, a frame around it or thin
-// lines at its edges. So are two bitmaps of one size at one place, of
-// which one says where the other paints, and strips that lie edge to edge.
+// than a ground of one colour under it, which can reach past it and is
+// left out, a frame around it or thin lines at its edges. So are two
+// bitmaps of one size at one place, of which one says where the other
+// paints, and strips that lie edge to edge.
 func (o *one) picture(whole box) *Picture {
 	if o.not || len(o.pieces) == 0 {
 		return nil
@@ -97,7 +100,7 @@ func (o *one) picture(whole box) *Picture {
 		b.where = b.where.in(whole)
 		p.where = p.where.union(b.where)
 	}
-	if !p.where.real() || !p.single() && !p.masked() && !p.strips() {
+	if !p.where.real() || !p.single() && !p.masked() && !p.strips() || !p.within() {
 		return nil
 	}
 	ground := int64(0xFFFFFF)
@@ -110,7 +113,7 @@ func (o *one) picture(whole box) *Picture {
 		case s.before && s.rect && at.covers(p.where, same) && s.fills && s.colour != none:
 			ground = s.colour
 		case s.rect && !s.fills && at.covers(p.where, rim):
-		case min(at.w(), at.h()) < thin && p.beside(at):
+		case min(at.w(), at.h()) < thin && p.atEdge(at):
 		default:
 			return nil
 		}
@@ -121,10 +124,19 @@ func (o *one) picture(whole box) *Picture {
 	return p
 }
 
-// beside reports whether b touches no more than the rim of the picture.
-func (p *Picture) beside(b box) bool {
+// within reports whether the metafile shows a pixel of the picture or more:
+// what is beside its box is not seen.
+func (p *Picture) within() bool {
+	b := p.where.meet(box{0, 0, 1, 1})
+	return b.w()*float64(p.width) >= p.where.w() && b.h()*float64(p.height) >= p.where.h()
+}
+
+// atEdge reports whether b lies along an edge of the picture: within the
+// rim of it, inside or outside.
+func (p *Picture) atEdge(b box) bool {
 	w, h := rim*p.where.w(), rim*p.where.h()
-	return b.x1 <= p.where.x0+w || b.x0 >= p.where.x1-w || b.y1 <= p.where.y0+h || b.y0 >= p.where.y1-h
+	around := box{p.where.x0 - w, p.where.y0 - h, p.where.x1 + w, p.where.y1 + h}
+	return around.covers(b, 0) && (b.x1 <= p.where.x0+w || b.x0 >= p.where.x1-w || b.y1 <= p.where.y0+h || b.y0 >= p.where.y1-h)
 }
 
 // single reports whether the picture is one bitmap, or several of one size
@@ -227,6 +239,20 @@ func (p *Picture) row(down bool) bool {
 		at[i].X = size.X
 		// Below what a picture may have, so that no sum runs over.
 		if size = image.Pt(size.X+s.X, s.Y); size.X > picture.MaxPixels {
+			return false
+		}
+	}
+	// In one scale: each lies where its pixels are in the whole.
+	begin, _, _, _ := ends(&pieces[0])
+	_, end, _, _ := ends(&pieces[len(pieces)-1])
+	scale := (end - begin) / float64(size.X)
+	for i := range pieces {
+		from, to, _, _ := ends(&pieces[i])
+		next := size.X
+		if i+1 < len(at) {
+			next = at[i+1].X
+		}
+		if math.Abs(begin+scale*float64(at[i].X)-from) > near || math.Abs(begin+scale*float64(next)-to) > near {
 			return false
 		}
 	}

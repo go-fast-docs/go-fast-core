@@ -45,10 +45,18 @@ type run struct {
 	loose float64
 	// follows says that it begins where the one before it ended.
 	follows bool
+	// path says that its outlines are part of a path: it is painted when
+	// the path is, as a shape.
+	path bool
+	// unread says that its text is not known, and nothing else of it.
+	unread bool
+	// digit says that it ends with one.
+	digit bool
 }
 
+// blank reports whether nothing is seen of r.
 func (r *run) blank() bool {
-	return strings.IndexFunc(r.text, seen) < 0
+	return !r.unread && strings.IndexFunc(r.text, seen) < 0
 }
 
 func seen(c rune) bool { return !unicode.IsSpace(c) && !unicode.IsControl(c) }
@@ -56,7 +64,7 @@ func seen(c rune) bool { return !unicode.IsSpace(c) && !unicode.IsControl(c) }
 // write gives the painters a text of count characters at the point that
 // its record states, in logical units.
 func (p *player) write(s string, count int, x, y float64, a advance) {
-	if p.path || s == "" {
+	if s == "" {
 		return
 	}
 	m := p.toDevice()
@@ -122,8 +130,20 @@ func (p *player) write(s string, count int, x, y float64, a advance) {
 	// Across the line of text, down is (-uy, ux).
 	r.x += -back*r.ux + rise*r.uy
 	r.y += -back*r.uy - rise*r.ux
+	p.letter(&r)
+}
+
+// unreadable gives the painters a text that cannot be read: one of glyph
+// numbers, whose meaning only the font has, or one whose string is not in
+// its record.
+func (p *player) unreadable() { p.letter(&run{unread: true}) }
+
+func (p *player) letter(r *run) {
+	if r.path = p.path; r.path && !r.blank() {
+		p.drawn = path{where: everywhere, parts: p.drawn.parts + 1}
+	}
 	for _, to := range p.painters {
-		to.text(&r)
+		to.text(r)
 	}
 }
 
@@ -134,7 +154,7 @@ const maxRun = 1 << 15
 // long writes the count characters in b, of size bytes each, in pieces of
 // maxRun that letters reads.
 func (p *player) long(b []byte, size, count int, x, y float64, a advance, letters func([]byte) string) {
-	for count > maxRun && p.ctx.Err() == nil {
+	for count > maxRun && !p.ended(maxRun*size) {
 		p.write(letters(b[:maxRun*size]), maxRun, x, y, a)
 		b, count, a.goes = b[maxRun*size:], count-maxRun, true
 	}
@@ -177,9 +197,16 @@ const (
 	overlap  = 0.6  // it begins before the end of the other by no more
 	apart    = 1.5  // and after it by no more
 	space    = 0.18 // from here on there is a space between them
-	// spaceLoose is space where the end of the run before is estimated.
+	// spaceLoose is space where the end of the run before is estimated, and
+	// is counted from as far as the estimate can be off. Two numbers are
+	// apart from space on all the same: one that is glued to another is
+	// wrong and does not look it.
 	spaceLoose = 0.25
 )
+
+// maxText bounds the text that is given of one metafile, in bytes. The
+// longest of those in 1,416 files of documents has 4,057.
+const maxText = 1 << 20
 
 // maxSeen bounds the runs that are remembered to tell one that is drawn
 // again at its place. What comes after so many is given as often as it is
@@ -194,6 +221,10 @@ type labels struct {
 	// line is what has come of the line that last ends; blanks are not
 	// written before something follows them.
 	started, gap bool
+	// left is how many characters there were after maxText bytes, and
+	// unread that there is a text that cannot be read.
+	left   int
+	unread bool
 	// seen has where each run was drawn, in cells.
 	seen map[place][2]float64
 	seed maphash.Seed
@@ -209,6 +240,14 @@ func (l *labels) shape(shape)    {}
 func (l *labels) bitmap(*bitmap) {}
 
 func (l *labels) text(r *run) {
+	if r.unread {
+		l.unread = true
+		return
+	}
+	if l.left > 0 {
+		l.left += letters(r.text)
+		return
+	}
 	if r.blank() && !l.started || l.again(r) {
 		return
 	}
@@ -227,21 +266,37 @@ func (l *labels) text(r *run) {
 			l.out.WriteByte('\n')
 		}
 	}
-	for _, c := range r.text {
+	digit := l.last.digit // of a run of blanks, what is before it
+	for i, c := range r.text {
 		switch {
 		case unicode.IsSpace(c):
 			l.gap = l.started
 		case unicode.IsControl(c):
 		default:
+			if l.out.Len()+1+utf8.UTFMax > maxText {
+				l.left = letters(r.text[i:])
+				return
+			}
 			if l.gap {
 				l.out.WriteByte(' ')
 			}
 			l.out.WriteRune(c)
-			l.started, l.gap = true, false
+			l.started, l.gap, digit = true, false, unicode.IsDigit(c)
 		}
 	}
 	l.last = *r
-	l.last.text = ""
+	l.last.text, l.last.digit = "", digit
+}
+
+// letters counts the characters of s that are seen.
+func letters(s string) int {
+	n := 0
+	for _, c := range s {
+		if seen(c) {
+			n++
+		}
+	}
+	return n
 }
 
 // after reports whether r goes on with the line of text that p ends, and
@@ -263,7 +318,8 @@ func (r *run) after(p *run) (goes, spaced bool) {
 	if !(math.Abs(across) <= off*em && gap >= -overlap*em-p.loose && gap <= apart*em+p.loose) {
 		return false, false
 	}
-	if p.loose > 0 {
+	first, _ := utf8.DecodeRuneInString(r.text)
+	if p.loose > 0 && !(p.digit && unicode.IsDigit(first)) {
 		return true, gap-p.loose >= spaceLoose*em
 	}
 	return true, gap >= space*min(r.height, p.height)
