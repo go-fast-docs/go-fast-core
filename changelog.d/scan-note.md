@@ -1,0 +1,7 @@
+- **A scanned page that already holds its text is said to be one** (README, Images, "Scanned pages that hold their text"). Until now only a page of pictures with no text had a warning (`part.image_only`), and a scan with text under it looked like any other page. No library gives any of this yet; go-fast-pdf will be the first.
+  - **New warning `part.image_text`** (`WarnPartImageText`, info): pictures cover at least half of the page, and at least half of its characters have no ink or lie under a picture painted after them. It is a fact about the page and says nothing of whether the text is right: such text comes from the text recognition of another program.
+  - **New `Attrs["text_under"]`** (`AttrTextUnder`) on an image: how many such characters lie in its box.
+  - **New `Attrs["no_data"]`** (`AttrNoData`) on an image whose data was asked for and is held back by a setting of the caller: the code of the warning the setting goes by.
+  - **New shared flag `-skip-scan-images N`** (`AddSkipScanImagesFlag`), off by default: hold back the data of the pictures on such pages that hold at least N characters. The setting itself is a field of the library's extractor and not in `Options`, as every setting of one format is.
+  - The schema version stays: nothing is removed.
+  - New `TestSkipScanImagesFlag`.

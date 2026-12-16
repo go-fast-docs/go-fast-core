@@ -749,6 +749,7 @@ func TestSharedCodesAreDistinct(t *testing.T) {
 		WarnChildEncrypted, WarnChildFailed, WarnWarningsOmitted,
 		WarnTextControlCharactersRemoved, WarnTextC1ReadAsWindows1252, WarnTextNumberingFormatUnknown, WarnTextEncodingDetected, WarnInputUnreadContent, WarnInputStreamDamaged,
 		WarnInputDecrypted, WarnTableRegionSplit, WarnTableFormulaNoValue,
+		WarnPartImageText,
 	}
 	seen := map[string]bool{}
 	for _, c := range codes {

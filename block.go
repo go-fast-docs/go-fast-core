@@ -180,6 +180,18 @@ const (
 	// whose value the block is (a PDF form field, a Word form field or
 	// content control).
 	AttrField = "field"
+	// AttrTextUnder is set on an image that lies over text its page does
+	// not show: how many characters in its box have no ink or are covered
+	// by it, in decimal ("1975"). They are in the text of the document.
+	// An image without it has none, unless limit.exceeded on its part says
+	// that not all images were compared with the text. See WarnPartImageText.
+	AttrTextUnder = "text_under"
+	// AttrNoData is set on an image whose data was asked for (ImagesData)
+	// and is held back by another setting of the caller: the code of the
+	// warning on its part that the setting goes by
+	// (WarnPartImageText). An image without it that has no data has none
+	// for another reason: an earlier block has it, or a warning says why.
+	AttrNoData = "no_data"
 )
 
 // The values of Attrs[AttrStored], Attrs[AttrNoteType] and Attrs[AttrRole]

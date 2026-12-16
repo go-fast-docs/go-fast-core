@@ -40,6 +40,18 @@ const (
 	// It is reported whatever Options.Images is set to.
 	WarnPartImageOnly = "part.image_only"
 
+	// WarnPartImageText: pictures cover at least half of the page, and at
+	// least half of its characters have no ink or lie under a picture
+	// painted after them. This is what a scanned page that holds its text
+	// looks like. The text is in the output as any other; on such a page
+	// it normally comes from the text recognition of another program, and
+	// can be wrong or incomplete. The message gives the share of the page
+	// that is covered and the number of characters, and says nothing of
+	// whether the text is right. It is reported whatever Options.Images is
+	// set to. AttrTextUnder gives the number for each picture. Severity
+	// info.
+	WarnPartImageText = "part.image_text"
+
 	// WarnTextUnmappedGlyphs: some text has no Unicode mapping in the
 	// source and appears as U+FFFD or is absent.
 	WarnTextUnmappedGlyphs = "text.unmapped_glyphs"

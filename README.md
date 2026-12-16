@@ -14,7 +14,7 @@ import "github.com/go-fast-docs/go-fast-core" // package gofastcore
 
 - **Naming.** Every package carries the brand prefix: `gofastcore`, `gofastpdf`, `gofasthtml`. No package in the series shares a name with a standard library package, so callers never need an import alias.
 - **Layout.** A library's public API is in its module root. Implementation goes under `internal/`, the CLI under `cmd/`. No `pkg/` directory.
-- **Format-specific settings.** `Options` holds only what every format understands. Settings for one format (for PDF: the most one stream may decode to, the cache budgets, whether tables are found by their rules, whether text outside the page is left out) are fields on that library's extractor value: `(&gofastpdf.Extractor{...}).Extract(...)`.
+- **Format-specific settings.** `Options` holds only what every format understands. Settings for one format (for PDF: the most one stream may decode to, the cache budgets, whether tables are found by their rules, whether text outside the page is left out, whether the pictures of scanned pages that hold their text are held back) are fields on that library's extractor value: `(&gofastpdf.Extractor{...}).Extract(...)`.
 - **Dependencies.** `go-fast-core` imports only the standard library. A library's package imports only the standard library and `go-fast-core`, never another extractor; its command may import another go-fast extractor to hand on embedded documents (see [Embedded documents](#embedded-documents)), but only lightly and only one way: no two modules of the series may depend on each other, directly or through others. Core is the hub, and routing between formats is the umbrella command `gofast`'s; a library's command that meets an embedded document it cannot read lists it and leaves it to `gofast`. Any other dependency must be challenged.
 - **Go version.** Every module of the series requires the oldest Go release the Go team still supports (it supports the two newest), and its CI tests that release and the latest stable one. When Go ships a new release, each module raises its minimum at its next release. Today that is Go 1.26. The JSON a document is written as does not depend on the toolchain (see JSON).
 - **Pinned versions.** A library requires `go-fast-core`, and a command other go-fast modules, at a tag or at the pseudo-version of a pushed commit. No `replace` directive or `go.work` file is committed.
@@ -224,6 +224,13 @@ err = folder.Document(imagefile.Options{Link: link}).Save(doc) // Src in place o
 - **`imagefile.Beside` looks for the pictures beside a web page**, a Markdown file or a notebook read from a file: one named by a relative address that is there gets the way to it from the document written as `Src`. It is looked for and not opened, and only below the page's own folder: an address with `..` out of it, or from the root of a site, gets none. Commands call it for Markdown; JSON has the address as the page writes it.
 - An SVG picture is saved as it is. A script in it does not run where a page shows it as a picture; it can where somebody opens the file itself.
 
+**Scanned pages that hold their text.** A scanner or a later program often puts the text it recognised on the page under the picture of the paper, where nobody sees it and a search finds it. That text can be wrong or incomplete, and the picture is the original, so the output has both: the text as that of any other page, declared `no_ink` where the file draws it so, and the picture. Two facts tell such a page from others:
+
+- The part has the warning `part.image_text`, whose message says how much of the page pictures cover and how many of its characters have no ink or lie under a picture.
+- Each picture with such text under it has the number of characters in `Attrs["text_under"]` (`AttrTextUnder`). A large picture with no number, or a low one, is one whose content is not in the text.
+
+Neither says whether the text is right. With `ImagesData` a caller who wants the text alone can have the pictures of such pages held back, by a setting of the library that reads the format (`SkipScanImages`, flag `-skip-scan-images`, off by default). A picture held back is still listed, with its place and size, and has `Attrs["no_data"]` (`AttrNoData`): the code of the warning the setting goes by, `part.image_text`. What is in the picture alone, such as a figure, an equation or a signature, is then not in the output. Where the same picture (one `ID`) is also on a page that is not held back, the first block there has the data.
+
 ## Warnings
 
 A warning is a fact about what happened. It never recommends an action.
@@ -251,6 +258,7 @@ Shared codes (constants `Warn*`):
 | `part.failed` | The part could not be parsed; its blocks are missing or incomplete |
 | `part.no_text` | The part was parsed and contains no text and no images. Info: nothing is missing from the output, the part has none. A sheet's tables of cells that show nothing, which `Options.Cells` gives, are not text: a sheet of such cells alone has the warning with the option and without |
 | `part.image_only` | The part was parsed and contains no text, but does contain image content. An image's alternative text is the image's, not text of the part: a part of pictures alone has the warning whether they have alternative text or not, and so whatever `Options.Images` is set to, with `ImagesNone` too, where the alternative text stands as notes |
+| `part.image_text` | Pictures cover at least half of the page, and at least half of its characters have no ink or lie under a picture painted after them: what a scanned page that holds its text looks like. The message gives the share of the page and the number of characters, and says nothing of whether the text is right. Reported whatever `Options.Images` is set to. Info: the text and the pictures are in the output (Images, "Scanned pages that hold their text") |
 | `text.tracked_changes` | The part has tracked changes. Its text is given as if all were accepted; each deletion is kept as a `note` block of type `deletion` |
 | `structure.heading_level_clamped` | The part has headings deeper than six levels; each has level 6 and its real level in `Attrs["level"]` |
 | `text.unmapped_glyphs` | Some text has no Unicode mapping in the source and appears as U+FFFD or is absent |
@@ -288,6 +296,8 @@ for i := range doc.Parts {
     }
 }
 ```
+
+A scanned page that already holds its text has `part.image_text` instead, and the number of characters under each picture in `Attrs["text_under"]`: a caller who trusts that text has nothing to do, one who does not sends the page as well.
 
 ## What the file declares
 
@@ -507,6 +517,14 @@ A command that reads presentations offers `-unused-masters` for `Options.UnusedM
 unused := gofastcore.AddUnusedMastersFlag(flags)
 flags.Parse(args)
 opts.UnusedMasters = *unused
+```
+
+A command that reads PDF offers `-skip-scan-images N` the same way: `AddSkipScanImagesFlag` defines it and returns its value, for `SkipScanImages` of the extractor. It is not in `Options`, since only go-fast-pdf has such pages: go-fast-pdf's own command and `gofast` have it, and `gofast` hands it on to PDF files wherever they are, an attachment of a message included.
+
+```go
+skip := gofastcore.AddSkipScanImagesFlag(flags)
+flags.Parse(args)
+extractor := &gofastpdf.Extractor{SkipScanImages: *skip}
 ```
 
 `-stored` and `-exclude-display` take an optional value:

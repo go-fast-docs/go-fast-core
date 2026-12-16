@@ -66,8 +66,9 @@ var (
 //
 // Settings that only one format understands (for PDF: the most one
 // stream may decode to, the cache budgets, whether tables are found by
-// their rules, whether text outside the page is left out) do not belong
-// here. They are fields on that library's extractor value, e.g.
+// their rules, whether text outside the page is left out, whether the
+// pictures of scanned pages that hold their text are held back) do not
+// belong here. They are fields on that library's extractor value, e.g.
 // (&gofastpdf.Extractor{...}).Extract(...).
 type Options struct {
 	// Workers bounds the goroutines used inside a single document
