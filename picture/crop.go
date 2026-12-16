@@ -64,6 +64,10 @@ func cropSuffix(box image.Rectangle) string {
 	return string(b)
 }
 
+// bitmapSuffix is what the ID of a bitmap has after that of the file that
+// holds it (Marks.PlaceSource).
+const bitmapSuffix = "-bitmap"
+
 // asStored is what the ID of a picture has that is shown as it is stored,
 // where the name of the resource itself ends as a crop or a position
 // does: "a.png-r180" is then "a.png-r180-r0", and what "a.png" is turned
@@ -97,9 +101,12 @@ func (m *Marks) storedID(id string) string {
 	return s
 }
 
-// endsAsShown reports whether a name ends in what a crop, a position or
-// asStored adds to an ID.
+// endsAsShown reports whether a name ends in what a bitmap, a crop, a
+// position or asStored adds to an ID.
 func endsAsShown(id string) bool {
+	if strings.HasSuffix(id, bitmapSuffix) {
+		return true
+	}
 	// "-m270" is the longest; nearly every name ends in ".png" or so.
 	for i := len(id) - 1; i >= 0 && i >= len(id)-5; i-- {
 		if c := id[i]; c == '-' {

@@ -32,6 +32,10 @@ type mark struct {
 	box  image.Rectangle
 	turn Turn
 	does string // what the document does to it, "" where that is in why
+	// src is the picture inside the file of the picture as it is stored,
+	// whose media type is as, and nil where the file is the picture.
+	src Source
+	as  string
 	// why says why its data is not as it is shown, "" where that is to be
 	// made, and mime is put after it.
 	why, mime string
@@ -83,15 +87,8 @@ func (m *Marks) Place(img *gofastcore.Image, format string, c Cut, t Turn) {
 	}
 	long := len(img.ID) > maxID
 	img.ID = m.storedID(img.ID)
-	w, h := img.Width, img.Height
-	whole := image.Rect(0, 0, w, h)
-	k := mark{id: img.ID, make: true, inks: format == CMYK, box: whole, turn: t, width: w, height: h}
-	if c = c.clean(); c != (Cut{}) {
-		if box := c.box(w, h); w <= 0 || h <= 0 || box != k.box {
-			k.box = box
-			img.Crop = c.crop(w, h)
-		}
-	}
+	k := mark{id: img.ID, inks: format == CMYK, width: img.Width, height: img.Height}
+	k.cut(img, c, t)
 	switch {
 	case img.Crop == nil && t == 0 && !k.inks:
 		return
@@ -112,18 +109,79 @@ func (m *Marks) Place(img *gofastcore.Image, format string, c Cut, t Turn) {
 	case long && k.does != ofInks:
 		k.why = ", and its name is too long to say so in its ID"
 	default:
-		if img.Crop != nil {
-			img.ID += cropSuffix(k.box)
-		}
-		img.ID += t.Suffix()
-		img.Width, img.Height = t.Size(k.box.Dx(), k.box.Dy())
+		k.shown(img)
 	}
 	if k.why != "" {
 		// The whole picture, as it is stored but for inks.
-		k.make, k.box, k.turn = k.inks, whole, 0
+		k.make, k.box, k.turn = k.inks, image.Rect(0, 0, k.width, k.height), 0
 	}
 	m.mark(img, k)
 }
+
+// cut states on img, whose size is that of the whole picture, what c cuts
+// off it, and keeps for k the box that is left and the position.
+func (k *mark) cut(img *gofastcore.Image, c Cut, t Turn) {
+	w, h := img.Width, img.Height
+	k.make, k.box, k.turn = true, image.Rect(0, 0, w, h), t
+	if c = c.clean(); c != (Cut{}) {
+		if box := c.box(w, h); w <= 0 || h <= 0 || box != k.box {
+			k.box = box
+			img.Crop = c.crop(w, h)
+		}
+	}
+}
+
+// shown gives img the ID and the size of what k leaves of it.
+func (k *mark) shown(img *gofastcore.Image) {
+	if img.Crop != nil {
+		img.ID += cropSuffix(k.box)
+	}
+	img.ID += k.turn.Suffix()
+	img.Width, img.Height = k.turn.Size(k.box.Dx(), k.box.Dy())
+}
+
+// PlaceSource is Place for a picture whose file is a drawing that holds
+// nothing but one bitmap, src (package metafile): img, which describes the
+// file as it is stored, then describes the bitmap as the document shows
+// it. Its ID is that of the file with "-bitmap" after it, before the crop
+// and the position, its media type image/png, the format its data is
+// written in, and its size that of the bitmap. c is what is cut off the
+// bitmap, not off the drawing.
+//
+// Where the bitmap cannot be given, Delivery gives the file as it is
+// stored, with the ID, the media type and the size that img came with. So
+// does PlaceSource where c leaves nothing of it, or where the name is too
+// long for an ID.
+func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
+	if img.ID == "" || img.Address() != "" {
+		return
+	}
+	long := len(img.ID) > maxID
+	img.ID = m.storedID(img.ID)
+	k := mark{id: img.ID, as: img.MIME, width: img.Width, height: img.Height, src: src, does: ofBitmap}
+	img.Width, img.Height = src.Size()
+	k.cut(img, c, t)
+	if img.Crop != nil {
+		k.does = ofBitmap + ", of which the document shows a part"
+	}
+	if !k.box.Empty() && !long {
+		img.ID += bitmapSuffix
+		img.MIME = "image/png"
+		k.shown(img)
+		m.mark(img, k)
+		return
+	}
+	why := ofBitmap + ", and its name is too long to say so in its ID"
+	if k.box.Empty() {
+		why = ofBitmap + ", and the document crops it and leaves nothing of it"
+	}
+	img.Width, img.Height = k.width, k.height
+	m.mark(img, mark{id: k.id, width: k.width, height: k.height, why: why})
+}
+
+// ofBitmap is what is said of a drawing that is given as it is stored and
+// not as the bitmap it holds.
+const ofBitmap = "it is a drawing that holds nothing but a bitmap"
 
 // Keep says of img, whose data is the picture as it is stored, that the
 // document does not show it so, and why its data and what img says of it

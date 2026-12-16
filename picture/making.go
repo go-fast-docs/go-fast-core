@@ -105,6 +105,9 @@ type given struct {
 	limit         bool
 	id            string
 	width, height int
+	// mime is the media type of the picture as it is stored, "" where
+	// that is the one the block has.
+	mime string
 	// whole is what a block is told that shows all of the picture as it is
 	// stored, where that is of inks: they are not made RGB either.
 	whole *given
@@ -296,16 +299,17 @@ func (d *Delivery) start(img *gofastcore.Image, k mark) *job {
 	if o == nil {
 		o = &opened{err: ErrLimit}
 		d.files[k.id] = o
-		// Its bytes are counted before they are looked at.
-		if d.room.TakePicture(0, Floor+int64(len(img.Data))) {
+		// Its bytes are counted before they are looked at: those of a
+		// Source are not.
+		if k.src != nil || d.room.TakePicture(0, Floor+int64(len(img.Data))) {
 			var f *File
-			if f, o.err = Open(img.Data); o.err == nil {
+			if f, o.err = open(img.Data, k.src); o.err == nil {
 				o.head = f.head
 			}
 		}
 	}
 	j := &job{err: o.err}
-	f := &File{o.head, img.Data}
+	f := &File{o.head, img.Data, k.src}
 	if j.err == nil && o.head.bytes != len(img.Data) {
 		j.err = errors.New("a picture of another length than where it was shown first")
 	}
@@ -448,6 +452,9 @@ func (d *Delivery) give(w *waiting, s *shown) {
 // it its data if no block before has that.
 func (d *Delivery) store(img *gofastcore.Image, g *given) {
 	img.ID, img.Width, img.Height = g.id, g.width, g.height
+	if g.mime != "" {
+		img.MIME = g.mime
+	}
 	switch {
 	case d.given[img.ID] != nil:
 		img.Data = nil
@@ -473,7 +480,7 @@ func (d *Delivery) made(img *gofastcore.Image, k *mark, j *job) *given {
 	case err == nil:
 		err = ErrLimit
 	}
-	not := given{limit: errors.Is(err, ErrLimit), id: k.id, width: k.width, height: k.height}
+	not := given{limit: errors.Is(err, ErrLimit), id: k.id, mime: k.as, width: k.width, height: k.height}
 	not.why = ", and it is not decoded: " + err.Error()
 	g := not
 	if g.why = k.does + not.why; k.inks {
