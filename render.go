@@ -51,6 +51,11 @@ type RenderOptions struct {
 	// DisplayNoInk also leaves out the searchable text layer of scanned
 	// PDF pages, which would then render empty.
 	ExcludeDisplay Display
+	// NoEmphasis leaves the styles of Spans out of Markdown (bold, italic,
+	// strike, code, super- and subscript), and the characters of the text
+	// that Markdown may read as markup within a line unescaped. Links are
+	// written with it and without.
+	NoEmphasis bool
 	// Children renders the documents in Document.Children after the
 	// document's own parts, depth first, each after a line that names it:
 	// "<!-- child 2: report.pdf -->" in Markdown, "[child 2: report.pdf]"
@@ -87,14 +92,21 @@ func (d *Document) Text() string {
 // Text that would be read as Markdown structure at the start of a line
 // ("# ", "> ", "- ", "1. ", the start of an HTML block such as "<div" or
 // "<!--", a link reference definition "[x]: ") is escaped, so a
-// paragraph stays a paragraph. Inline characters are not escaped. Each
-// list item is an item of its own: one whose marker Markdown does not
+// paragraph stays a paragraph, and so are the characters within a line
+// that would be read as markup ("*", "<b>", "&amp;"). Each list item is an item of its own: one whose marker Markdown does not
 // read as a list marker ("a)", "4.2.1") is a bullet item that begins
 // with its marker ("- a) text"). A footnote is a paragraph that begins
 // with its mark, "\[^1]: text", not a footnote definition, which
-// renderers leave out when no reference is written to it. Of Spans,
-// links are rendered, as [text](<address>), and so are the links of table
-// cells; formatting is not.
+// renderers leave out when no reference is written to it.
+//
+// The links of Spans and of table cells are written as [text](<address>),
+// but for addresses that are a script (javascript:, vbscript:, data:),
+// of which the text alone is. Of the styles of Spans, bold, italic,
+// strike and code are written as **, *, ~~ and backticks, and super- and
+// subscript as <sup> and <sub>; bold, italic and strike are <strong>,
+// <em> and <del> where a mark would not be read as one. Underlining has
+// no Markdown and is not written. RenderOptions.NoEmphasis leaves the
+// styles out.
 func (d *Document) WriteMarkdown(w io.Writer, opts *RenderOptions) error {
 	return d.render(w, opts, true)
 }
@@ -431,7 +443,11 @@ func (r *Renderer) block(b *Block) {
 	if r.md && b.Kind != KindCode && b.Kind != KindFormula && b.Kind != KindImage && b.Kind != KindThematicBreak {
 		// Links are written into the text before excluded passages are
 		// taken out of it, since their places are in the text as it is.
-		r.linked, _ = linkedText(b, r.opts.ExcludeDisplay)
+		if r.opts.NoEmphasis {
+			r.linked, _ = linkedText(b, r.opts.ExcludeDisplay)
+		} else if b.Kind != KindTable {
+			r.linked, _ = inlineMarkdown(b, r.opts.ExcludeDisplay)
+		}
 	}
 	if exclude := r.opts.ExcludeDisplay; b.Display&exclude != 0 {
 		if b.DisplayWhole()&exclude != 0 {
@@ -526,6 +542,11 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 		c.Text = r.linked
 		b = &c
 	}
+	if b.Marker != "" && !r.opts.NoEmphasis && hasSpecial(b.Marker) {
+		c := *b
+		c.Marker = escapeMarker(b.Marker)
+		b = &c
+	}
 	switch b.Kind {
 	case KindHeading:
 		w.WriteString(strings.Repeat("#", min(max(int(b.Level), 1), 6)))
@@ -535,7 +556,7 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 			w.WriteString(oneLine(b.Marker))
 			w.WriteByte(' ')
 		}
-		w.WriteString(oneLine(b.Text))
+		w.WriteString(escapeHeadingEnd(oneLine(b.Text)))
 
 	case KindListItem:
 		if joined && len(r.list) > 0 {
@@ -577,14 +598,20 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 
 	case KindImage:
 		href := ""
-		if b.Image != nil {
+		if b.Image != nil && !scriptAddress(b.Image.Href) {
 			href = b.Image.Href
+		}
+		alt := oneLine(b.Text)
+		if r.opts.NoEmphasis {
+			alt = imageAltEscaper.Replace(alt)
+		} else {
+			alt = newInlineEscaper(alt).escape(alt, true)
 		}
 		if href != "" {
 			w.WriteByte('[')
 		}
 		w.WriteString("![")
-		w.WriteString(imageAltEscaper.Replace(oneLine(b.Text)))
+		w.WriteString(alt)
 		w.WriteString("](")
 		if b.Image != nil {
 			w.WriteString(imageIDEscaper.Replace(b.Image.ID))
@@ -746,7 +773,11 @@ func (r *Renderer) lines(text, first, rest string) {
 			r.w.WriteByte('\n')
 		}
 		r.w.WriteString(prefix)
-		r.w.WriteString(escapeLine(line))
+		if !r.opts.NoEmphasis && beginsWithTag(line) {
+			r.w.WriteString(strings.TrimLeft(line, " \t"))
+		} else {
+			r.w.WriteString(escapeLine(line))
+		}
 		prefix = rest
 	}
 }
@@ -832,12 +863,23 @@ func (r *Renderer) markdownTable(t *Table, joined bool) {
 	cols := len(t.Rows[0])
 	var links map[[2]int]string
 	for _, c := range t.Cells {
-		if c.Href != "" {
+		if c.Href != "" && !scriptAddress(c.Href) {
 			if links == nil {
 				links = map[[2]int]string{}
 			}
 			links[[2]int{c.Row, c.Col}] = c.Href
 		}
+	}
+	escape := func(s string, link bool) string {
+		switch {
+		case r.opts.NoEmphasis && link:
+			return linkTextEscaper.Replace(s)
+		case r.opts.NoEmphasis || !link && !hasSpecial(s):
+			return s
+		}
+		e := newInlineEscaper(s)
+		e.tags = e.tags || strings.ContainsAny(s, "\r\n") // a line end is written "<br>", whose ">" could end a tag
+		return breakCell(e.escape(s, link))
 	}
 	// row is the place of the row in t.Rows; -1 for an empty header.
 	writeRow := func(row int) {
@@ -848,12 +890,12 @@ func (r *Renderer) markdownTable(t *Table, joined bool) {
 				text := t.Rows[row][c]
 				if href, ok := links[[2]int{row, c}]; ok && text != "" {
 					w.WriteByte('[')
-					w.WriteString(markdownCell(linkTextEscaper.Replace(text)))
+					w.WriteString(markdownCell(escape(text, true)))
 					w.WriteString("](")
 					w.WriteString(linkDestination(href, true))
 					w.WriteByte(')')
 				} else {
-					w.WriteString(markdownCell(text))
+					w.WriteString(markdownCell(escape(text, false)))
 				}
 			}
 			w.WriteString(" |")
@@ -889,6 +931,17 @@ func (r *Renderer) markdownTable(t *Table, joined bool) {
 	}
 }
 
+// escapeHeadingEnd escapes a run of "#" that ends the text of a heading,
+// which would be read as the end of the line "## ..." and not shown.
+func escapeHeadingEnd(s string) string {
+	s = strings.TrimRight(s, " \t")
+	t := strings.TrimRight(s, "#")
+	if t == s || t != "" && !strings.HasSuffix(t, " ") && !strings.HasSuffix(t, "\t") {
+		return s
+	}
+	return t + `\` + s[len(t):]
+}
+
 var markdownCellEscaper = strings.NewReplacer("|", "\\|", "\r\n", "<br>", "\n", "<br>", "\r", "<br>")
 
 func markdownCell(s string) string {
@@ -897,6 +950,22 @@ func markdownCell(s string) string {
 	}
 	return markdownCellEscaper.Replace(s)
 }
+
+// breakCell puts a space between a line end of a cell and a run of "*",
+// "_" or "~" beside it: the line end, white space in the text, is written
+// "<br>", beside which such a run (the rule of a form, "____") could begin
+// or end emphasis.
+func breakCell(s string) string {
+	if !strings.ContainsAny(s, "\r\n") || !strings.ContainsAny(s, "*_~") {
+		return s
+	}
+	return breakCellAfter.Replace(breakCellBefore.Replace(s))
+}
+
+var (
+	breakCellBefore = strings.NewReplacer("*\n", "* \n", "_\n", "_ \n", "~\n", "~ \n")
+	breakCellAfter  = strings.NewReplacer("\n*", "\n *", "\n_", "\n _", "\n~", "\n ~")
+)
 
 func (r *Renderer) plain(b *Block, joined bool) {
 	w := r.w
@@ -984,12 +1053,16 @@ var linkTextEscaper = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`)
 func linkDestination(href string, inTable bool) string {
 	var sb strings.Builder
 	sb.WriteByte('<')
-	for _, c := range href {
+	for i, c := range href {
 		switch {
+		case c == '&' && charReference(href[i:]):
+			sb.WriteString("&amp;") // "&copy;" is read as the character it names
 		case c == '<':
 			sb.WriteString("%3C")
 		case c == '>':
 			sb.WriteString("%3E")
+		case c == '`':
+			sb.WriteString("%60") // with one in the text it would be code, which is read before a link is
 		case c == '\\':
 			sb.WriteString(`\\`)
 		case c == '|' && inTable:
@@ -1014,7 +1087,7 @@ func linkedText(b *Block, exclude Display) (string, bool) {
 	}
 	var links []link
 	for _, s := range b.Spans {
-		if s.Href == "" || s.Start < 0 || s.Start >= s.End || s.End > len(b.Text) {
+		if s.Href == "" || scriptAddress(s.Href) || s.Start < 0 || s.Start >= s.End || s.End > len(b.Text) {
 			continue
 		}
 		// One link, in several spans: touching, or with only white space

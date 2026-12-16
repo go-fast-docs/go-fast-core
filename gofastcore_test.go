@@ -143,7 +143,7 @@ func TestMarkdown(t *testing.T) {
 	got := sample().Markdown()
 	want := `# Q3 Report
 
-Revenue grew in every région.
+***Revenue*** grew in every région.
 
 - EMEA up
   - a. UK flat
@@ -219,7 +219,7 @@ func TestMarkdownEscapesLeadingMarkers(t *testing.T) {
 		"- not a list":       `\- not a list`,
 		"-5 degrees":         "-5 degrees",
 		"* star":             `\* star`,
-		"*emphasis* stays":   "*emphasis* stays",
+		"*emphasis* stays":   `\*emphasis* stays`,
 		"+ plus":             `\+ plus`,
 		"1. not ordered":     `1\. not ordered`,
 		"12) nor this":       `12\) nor this`,
@@ -230,7 +230,7 @@ func TestMarkdownEscapesLeadingMarkers(t *testing.T) {
 		"* * *":              `\* * *`,
 		"___":                `\___`,
 		"snake_case_name":    "snake_case_name",
-		"```":                "\\```",
+		"```":                "\\`\\`\\`",
 		"    indented":       "indented",
 		"line one\n# line 2": "line one\n\\# line 2",
 		"a | b":              "a | b",
@@ -1149,7 +1149,7 @@ func TestMarkdownLinks(t *testing.T) {
 	if err := d.WriteMarkdown(&md, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "See [the \\[annual\\] report](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Hidden. Done.\n\n" +
+	want := "See [the **\\[annual\\] report**](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Hidden. Done.\n\n" +
 		"# Heading [link](<#top>)\n\n" +
 		"| Name | Site |\n| --- | --- |\n| Ada | [a\\|b](<https://example.org/a%7Cb>) |\n"
 	if md.String() != want {
@@ -1157,7 +1157,7 @@ func TestMarkdownLinks(t *testing.T) {
 	}
 	md.Reset()
 	d.WriteMarkdown(&md, &RenderOptions{ExcludeDisplay: DisplayAny})
-	if got := strings.SplitN(md.String(), "\n", 2)[0]; got != "See [the \\[annual\\] report](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Done." {
+	if got := strings.SplitN(md.String(), "\n", 2)[0]; got != "See [the **\\[annual\\] report**](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Done." {
 		t.Errorf("without hidden text: %q", got)
 	}
 	if got := d.Text(); !strings.HasPrefix(got, text+"\n") || strings.Contains(got, "](") || strings.Contains(got, "HYPERLINK") {
