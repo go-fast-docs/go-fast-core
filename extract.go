@@ -73,7 +73,9 @@ var (
 type Options struct {
 	// Workers bounds the goroutines used inside a single document
 	// (e.g. PDF pages). 0 means runtime.GOMAXPROCS(0). Pipelines that
-	// already parallelize across documents should set 1.
+	// already parallelize across documents should set 1. The pictures that
+	// are made as the document shows them (ImagesData) are made on the
+	// same workers as its parts are read.
 	Workers int
 
 	// Images selects how much image information to extract. The zero
@@ -158,7 +160,11 @@ const (
 	// its alternative text is text its author wrote.
 	ImagesMeta ImageMode = iota
 	// ImagesData additionally fills Image.Data with the encoded bytes,
-	// for a caller that looks at the pictures.
+	// for a caller that looks at the pictures: the picture as the
+	// document shows it, turned and mirrored as it is there (package
+	// picture), where the library that reads the format says so. A
+	// picture shown as it is stored has the bytes of the file, but for a
+	// JPEG of printing inks (CMYK), which is made RGB.
 	ImagesData
 	// ImagesNone emits no image blocks. An image's alternative text, text
 	// its author wrote, is kept: a note block where the image stood, with

@@ -1042,6 +1042,11 @@ func (w *jsonWriter) image(im *Image) {
 		w.int(int64(im.Height))
 		n++
 	}
+	if im.Crop != nil {
+		w.key(`"crop":`, n == 0)
+		w.crop(im.Crop)
+		n++
+	}
 	if len(im.Data) > 0 {
 		w.key(`"data":`, n == 0)
 		w.b = append(w.b, '"')
@@ -1052,6 +1057,32 @@ func (w *jsonWriter) image(im *Image) {
 	if im.Href != "" {
 		w.key(`"href":`, n == 0)
 		w.str(im.Href)
+		n++
+	}
+	w.close('}', n > 0)
+}
+
+func (w *jsonWriter) crop(c *ImageCrop) {
+	w.open('{')
+	n := 0
+	for _, side := range [4]struct {
+		key string
+		v   float64
+	}{{`"left":`, c.Left}, {`"top":`, c.Top}, {`"right":`, c.Right}, {`"bottom":`, c.Bottom}} {
+		if side.v != 0 {
+			w.key(side.key, n == 0)
+			w.float(side.v)
+			n++
+		}
+	}
+	if c.Width != 0 {
+		w.key(`"width":`, n == 0)
+		w.int(int64(c.Width))
+		n++
+	}
+	if c.Height != 0 {
+		w.key(`"height":`, n == 0)
+		w.int(int64(c.Height))
 		n++
 	}
 	w.close('}', n > 0)

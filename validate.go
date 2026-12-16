@@ -337,6 +337,16 @@ func (v *validator) block(b *Block, bp string) {
 		if img.Width < 0 || img.Height < 0 {
 			v.bad("%s: negative image size", bp)
 		}
+		if c := img.Crop; c != nil {
+			for _, side := range [4]float64{c.Left, c.Top, c.Right, c.Bottom} {
+				if !(side >= 0 && side <= 1) {
+					v.bad("%s: image crop of %v, not a part from 0 to 1", bp, side)
+				}
+			}
+			if c.Width < 0 || c.Height < 0 {
+				v.bad("%s: negative size of a cropped image", bp)
+			}
+		}
 	}
 	if t := b.Table; t != nil {
 		v.table(t, bp)

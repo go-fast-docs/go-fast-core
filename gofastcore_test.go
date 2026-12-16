@@ -75,7 +75,7 @@ func TestJSONRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range []string{
-		`"kind":"page"`, `"kind":"list_item"`, `"style":"bold+italic"`, `"schema_version":"0.4"`,
+		`"kind":"page"`, `"kind":"list_item"`, `"style":"bold+italic"`, `"schema_version":"0.5"`,
 		`"origin":"inferred"`, `"severity":"warning"`, `"number":42`, `"outline":[`,
 	} {
 		if !strings.Contains(string(data), s) {
@@ -354,10 +354,22 @@ func TestValidateRejects(t *testing.T) {
 		"invalid utf-8 cell":      func(d *Document) { d.Parts[0].Blocks[5].Table.Rows[1][0] = "\xff" },
 		"span out of range":       func(d *Document) { d.Parts[0].Blocks[2].Spans[0].End = 999 },
 		// "région": the é occupies bytes 23 and 24.
-		"span splits a rune":  func(d *Document) { d.Parts[0].Blocks[2].Spans[0].End = 24 },
-		"list level":          func(d *Document) { d.Parts[0].Blocks[3].Level = 0 },
-		"table without data":  func(d *Document) { d.Parts[0].Blocks[5].Table = nil },
-		"ragged table":        func(d *Document) { d.Parts[0].Blocks[5].Table.Rows[1] = []string{"x"} },
+		"span splits a rune": func(d *Document) { d.Parts[0].Blocks[2].Spans[0].End = 24 },
+		"list level":         func(d *Document) { d.Parts[0].Blocks[3].Level = 0 },
+		"table without data": func(d *Document) { d.Parts[0].Blocks[5].Table = nil },
+		"ragged table":       func(d *Document) { d.Parts[0].Blocks[5].Table.Rows[1] = []string{"x"} },
+		"crop past the edge": func(d *Document) {
+			d.Parts[0].Blocks = append(d.Parts[0].Blocks, Block{Kind: KindImage, Image: &Image{Crop: &ImageCrop{Left: 1.5}}})
+		},
+		"crop that is a border": func(d *Document) {
+			d.Parts[0].Blocks = append(d.Parts[0].Blocks, Block{Kind: KindImage, Image: &Image{Crop: &ImageCrop{Top: -.1}}})
+		},
+		"crop that is no number": func(d *Document) {
+			d.Parts[0].Blocks = append(d.Parts[0].Blocks, Block{Kind: KindImage, Image: &Image{Crop: &ImageCrop{Right: math.NaN()}}})
+		},
+		"crop of a negative size": func(d *Document) {
+			d.Parts[0].Blocks = append(d.Parts[0].Blocks, Block{Kind: KindImage, Image: &Image{Crop: &ImageCrop{Top: .1, Width: -1}}})
+		},
 		"image on paragraph":  func(d *Document) { d.Parts[0].Blocks[2].Image = &Image{} },
 		"flipped bbox":        func(d *Document) { d.Parts[0].Blocks[1].Loc.BBox = Rect{10, 10, 5, 5} },
 		"warning no code":     func(d *Document) { d.Parts[0].Warn(SeverityError, "", "") },
@@ -744,7 +756,7 @@ func TestPageLabel(t *testing.T) {
 func TestSharedCodesAreDistinct(t *testing.T) {
 	codes := []string{
 		WarnPartFailed, WarnPartNoText, WarnPartImageOnly, WarnTextUnmappedGlyphs, WarnTextTrackedChanges, WarnInputTrailingData,
-		WarnHeadingLevelClamped, WarnImageUnsupportedEncoding, WarnInputRepaired, WarnInputActiveContent,
+		WarnHeadingLevelClamped, WarnImageUnsupportedEncoding, WarnImageAsStored, WarnInputRepaired, WarnInputActiveContent,
 		WarnInputExternalReference, WarnInputAmbiguous, WarnLimitExceeded, WarnChildNotExtracted, WarnChildUnsupported,
 		WarnChildEncrypted, WarnChildFailed, WarnWarningsOmitted,
 		WarnTextControlCharactersRemoved, WarnTextC1ReadAsWindows1252, WarnTextNumberingFormatUnknown, WarnTextEncodingDetected, WarnInputUnreadContent, WarnInputStreamDamaged,
@@ -1062,6 +1074,41 @@ func TestTextLimitOfAChild(t *testing.T) {
 	}
 	if _, child := WithTextBudgetFor(ctx, Limits{}, 1<<40); child.Left() != 1000 {
 		t.Errorf("a child with no limit of its own, of a document limited to 1000, has %d", child.Left())
+	}
+}
+
+// The rooms for pictures are apart from the bytes a document decompresses:
+// 8 times the limit for making them and the limit for their data, each one
+// for a document and all those embedded in it. A picture there is no room
+// to make takes nothing; the first data that does not fit ends it.
+func TestDecodeBudgetPictures(t *testing.T) {
+	ctx, outer := WithDecodeBudget(context.Background(), Limits{MaxDecodedBytes: 100}, 0)
+	_, first := WithDecodeBudget(ctx, Limits{}, 1000)
+	outer.Take(90)
+	_, second := WithDecodeBudget(ctx, Limits{MaxDecodedBytes: 5}, 0)
+	if !first.TakePicture(700, 600) || second.TakePicture(0, 201) || second.TakePicture(201, 1) || !second.TakePicture(200, 200) || outer.TakePicture(0, 1) {
+		t.Error("the room for making pictures is not 800 bytes that all the documents share")
+	}
+	if n := outer.PictureLeft(); n != 0 {
+		t.Errorf("%d left to make pictures, want 0", n)
+	}
+	if !first.TakePictureData(60) || second.PictureDataLeft() != 40 || !second.TakePictureData(39) || first.TakePictureData(2) || second.TakePictureData(0) || outer.PictureDataLeft() != 0 {
+		t.Error("the room for the data of pictures is not 100 bytes that all the documents share, until one does not fit")
+	}
+	if left := outer.Left(); left != 10 {
+		t.Errorf("%d bytes left to decompress, want 10", left)
+	}
+	if !outer.TakePicture(0, 0) || !(*DecodeBudget)(nil).TakePicture(1<<40, 1<<40) || !(*DecodeBudget)(nil).TakePictureData(1<<40) {
+		t.Error("nothing taken, or no budget, is refused")
+	}
+	if none := (*DecodeBudget)(nil); none.PictureLeft() != math.MaxInt64 || none.PictureDataLeft() != math.MaxInt64 {
+		t.Error("no budget leaves less than there is")
+	}
+	if none := new(DecodeBudget); none.TakePicture(1, 1) || none.TakePictureData(1) || none.PictureLeft() != 0 || none.PictureDataLeft() != 0 {
+		t.Error("a budget of no bytes has room for a picture")
+	}
+	if _, all := WithDecodeBudget(context.Background(), Limits{MaxDecodedBytes: -1}, 0); !all.TakePicture(1<<50, 1<<50) || !all.TakePictureData(1<<50) {
+		t.Error("without a limit there is no room")
 	}
 }
 
