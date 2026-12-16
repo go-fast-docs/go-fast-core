@@ -12,3 +12,5 @@
   - **The ID of an image has the pixels that are left**, before its position: `image1.jpeg-crop1240-1160-624-1238-r90`. Two crops of a picture are two images, each with its data once. `Image.Width` and `Image.Height` are those of the part.
   - `picture.Cut` is what is cut off, for `Marks.Place`, and `File.Shown` crops and turns in one decoding. A border (a side below zero) is not added, a crop of less than half a pixel is none, and one that leaves nothing gives the picture as it is stored, with `image.as_stored`. `Marks.Keep` is for a library that cannot tell how much is cut off.
   - New `TestPlaceCut`, `TestDeliveryCut`, `TestDeliveryKeep`, and cropped pictures in `TestPNG`, `TestJPEG` and `FuzzShown`.
+- `TestMarkdownInlineTime` gives the race detector 256 KiB in place of 4 MiB: it went past its 20 seconds on a slow Windows
+  runner. The run without the race detector still has all of it.
