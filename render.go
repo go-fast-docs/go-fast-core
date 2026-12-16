@@ -107,6 +107,11 @@ func (d *Document) Text() string {
 // <em> and <del> where a mark would not be read as one. Underlining has
 // no Markdown and is not written. RenderOptions.NoEmphasis leaves the
 // styles out.
+//
+// A picture is written as ![alt](address) where it has an address
+// (Image.Address), and otherwise as the comment "<!-- image -->", with its
+// alternative text on the line after it; several in a row of which nothing
+// else is known are one "<!-- 3 images -->".
 func (d *Document) WriteMarkdown(w io.Writer, opts *RenderOptions) error {
 	return d.render(w, opts, true)
 }
@@ -163,6 +168,7 @@ func (r *Renderer) doc(d *Document, path string, depth int) {
 // marker writes a line that says where the following text comes from.
 func (r *Renderer) marker(label string) {
 	r.flushHeld()
+	r.flushImages()
 	if r.any {
 		r.w.WriteString("\n\n")
 	}
@@ -250,6 +256,9 @@ type Renderer struct {
 	// list are the list items open in the Markdown written, outermost
 	// first, while list items are written one after another (listItem).
 	list []listLevel
+	// images counts the pictures not yet written of which there is nothing
+	// to say but that they stand there: one line is written for a run.
+	images int
 
 	// label is the line that names the document opened, a child written
 	// as a document of its own, until it is written: before the first
@@ -313,6 +322,7 @@ func (r *Renderer) storedWanted(kind string) bool {
 func (r *Renderer) finish() error {
 	r.begin()
 	r.flushHeld()
+	r.flushImages()
 	if r.any {
 		r.w.WriteByte('\n')
 	}
@@ -477,12 +487,17 @@ func (r *Renderer) block(b *Block) {
 	// A continued table is run on to the one before it if it has the
 	// same columns: its rows follow as rows of that table.
 	table := b.Kind == KindTable
-	joined := b.Continued && b.Kind == r.prev && (joinable(b.Kind) || table && len(b.Table.Rows[0]) == r.cols)
+	joined := b.Continued && r.images == 0 && b.Kind == r.prev && (joinable(b.Kind) || table && len(b.Table.Rows[0]) == r.cols)
 	if !joined && len(r.held) > 0 {
 		linked := r.linked
 		r.flushHeld()
 		r.linked = linked
 	}
+	if r.md && b.Kind == KindImage && b.Text == "" && b.Image.Address() == "" && (b.Image == nil || b.Image.Href == "") && !r.opts.LocMarkers {
+		r.images++ // written with those after it
+		return
+	}
+	r.flushImages()
 	if r.opts.LocMarkers && !joined && b.Loc != (Location{}) {
 		r.marker(locLabel(r.cur, &b.Loc, r.md))
 	}
@@ -597,29 +612,7 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 		r.markdownTable(b.Table, joined)
 
 	case KindImage:
-		href := ""
-		if b.Image != nil && !scriptAddress(b.Image.Href) {
-			href = b.Image.Href
-		}
-		alt := oneLine(b.Text)
-		if r.opts.NoEmphasis {
-			alt = imageAltEscaper.Replace(alt)
-		} else {
-			alt = newInlineEscaper(alt).escape(alt, true)
-		}
-		if href != "" {
-			w.WriteByte('[')
-		}
-		w.WriteString("![")
-		w.WriteString(alt)
-		w.WriteString("](")
-		if b.Image != nil {
-			w.WriteString(imageIDEscaper.Replace(b.Image.ID))
-		}
-		w.WriteByte(')')
-		if href != "" {
-			w.WriteString("](" + linkDestination(href, false) + ")")
-		}
+		r.markdownImage(b)
 
 	case KindFootnote:
 		// A paragraph that begins with its mark: "\[^1]: text", escaped
@@ -661,12 +654,92 @@ func (r *Renderer) markdown(b *Block, joined bool) {
 	}
 }
 
-// The replacers of a picture's alternative text and ID, made once: making
-// one for each picture took longer than writing it.
-var (
-	imageAltEscaper = strings.NewReplacer("[", "\\[", "]", "\\]")
-	imageIDEscaper  = strings.NewReplacer(" ", "%20", ")", "%29")
-)
+// flushImages writes the line for the pictures counted in r.images.
+func (r *Renderer) flushImages() {
+	if r.images == 0 {
+		return
+	}
+	label := "image"
+	if r.images > 1 {
+		label = strconv.Itoa(r.images) + " images"
+	}
+	r.images = 0
+	if r.any {
+		r.w.WriteString("\n\n")
+	}
+	r.w.WriteString("<!-- " + label + " -->")
+	r.any, r.prev = true, KindImage
+}
+
+// markdownImage writes a picture: a link to it where it has an address
+// (Image.Address). One that has none would be a link that leads nowhere:
+// a comment says that a picture stands there, and its alternative text
+// follows as the text it is, as a browser shows it for a picture it
+// cannot load.
+func (r *Renderer) markdownImage(b *Block) {
+	w := r.w
+	alt, href := oneLine(b.Text), ""
+	if r.opts.NoEmphasis {
+		alt = imageAltEscaper.Replace(alt)
+	} else {
+		alt = newInlineEscaper(alt).escape(alt, true)
+	}
+	if b.Image != nil && !scriptAddress(b.Image.Href) {
+		href = b.Image.Href
+	}
+	src := b.Image.Address()
+	if src == "" {
+		w.WriteString("<!-- image -->")
+		switch {
+		case href != "":
+			if alt == "" {
+				alt = "image"
+			}
+			w.WriteString("\n[" + alt + "](" + linkDestination(href, false) + ")")
+		case alt != "":
+			w.WriteByte('\n')
+			w.WriteString(escapeLine(alt))
+		}
+		return
+	}
+	if href != "" {
+		w.WriteByte('[')
+	}
+	w.WriteString("![" + alt + "](")
+	if strings.ContainsFunc(src, func(c rune) bool {
+		return c <= ' ' || c > '~' || strings.ContainsRune(`()<>\&`, c)
+	}) {
+		src = linkDestination(src, false)
+	}
+	w.WriteString(src)
+	w.WriteByte(')')
+	if href != "" {
+		w.WriteString("](" + linkDestination(href, false) + ")")
+	}
+}
+
+// imageAltEscaper is made once: making one for each picture took longer
+// than writing it.
+var imageAltEscaper = strings.NewReplacer("[", "\\[", "]", "\\]")
+
+// Address returns where the picture can be opened: Src, or ID where that
+// is an http or https address, "" if no address is known. A nil Image has
+// none.
+func (im *Image) Address() string {
+	switch {
+	case im == nil:
+		return ""
+	case im.Src != "":
+		return im.Src
+	case hasPrefixFold(im.ID, "http://") || hasPrefixFold(im.ID, "https://"):
+		return im.ID
+	}
+	return ""
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
 
 // listLevel is a list item open in the Markdown written: its level and
 // the column at which its text begins.
@@ -1253,4 +1326,12 @@ func (t *Table) noText() bool {
 		}
 	}
 	return true
+}
+
+// Writes reports whether Markdown with these options has the block b of
+// the part p, a continuation aside: a command saves the pictures of those
+// and no others.
+func (o *RenderOptions) Writes(p *Part, b *Block) bool {
+	r := Renderer{opts: *o, md: true, inStored: p.Kind == PartStored}
+	return (p.Display|b.DisplayWhole())&o.ExcludeDisplay == 0 && !r.skip(b)
 }

@@ -37,7 +37,7 @@ func TestParagraphMarker(t *testing.T) {
 		t.Errorf("text:\n%s", text)
 	}
 	md := d.Markdown()
-	for _, want := range []string{"À savoir Le vote se fait\nen personne.", `1\. Un paragraphe numéroté.`, "> Attention Cité.", "![alt](a.png)"} {
+	for _, want := range []string{"À savoir Le vote se fait\nen personne.", `1\. Un paragraphe numéroté.`, "> Attention Cité.", "<!-- image -->\nalt"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("Markdown lacks %q:\n%s", want, md)
 		}

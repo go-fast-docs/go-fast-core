@@ -1027,6 +1027,11 @@ func (w *jsonWriter) image(im *Image) {
 		w.str(im.MIME)
 		n++
 	}
+	if im.Src != "" {
+		w.key(`"src":`, n == 0)
+		w.str(im.Src)
+		n++
+	}
 	if im.Width != 0 {
 		w.key(`"width":`, n == 0)
 		w.int(int64(im.Width))
