@@ -2,6 +2,7 @@ package metafile
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -141,10 +142,14 @@ func TestUnread(t *testing.T) {
 		if n > 2 {
 			to = &b
 		}
-		to.Add(id, f.Read(ctx, id, func() []byte {
+		i, err := f.Read(ctx, id, func() ([]byte, error) {
 			return map[string][]byte{"a": plus(0), "b": short, "c": plus(1), "d": []byte("GIF89a"),
-				"e": drawing().glyphs(10, 10, "x").bytes(), "f": drawing().past(10, 10, "x").bytes()}[id]
-		}))
+				"e": drawing().glyphs(10, 10, "x").bytes(), "f": drawing().past(10, 10, "x").bytes()}[id], nil
+		})
+		if err != nil {
+			t.Error(id, err)
+		}
+		to.Add(id, i)
 	}
 	for _, r := range []*Remarks{&a, &b, &a, nil} {
 		all.Join(r)
@@ -158,24 +163,31 @@ func TestUnread(t *testing.T) {
 	if _, err := Read(ctx, []byte("GIF89a")); err != ErrFormat {
 		t.Errorf("no metafile: %v", err)
 	}
-	if i := f.Read(ctx, "d", nil); i != nil {
-		t.Errorf("no metafile: %+v", i)
+	if i, err := f.Read(ctx, "d", nil); i != nil || err != nil {
+		t.Errorf("no metafile: %+v, %v", i, err)
 	}
 }
 
-// TestEnded: what a reading found that was ended is not remembered.
+// TestEnded: what a reading found that was ended is not remembered, and the
+// error of the bytes is.
 func TestEnded(t *testing.T) {
 	var f Files
 	data := drawing().text(10, 10, "label", nil).bytes()
 	ctx, cancel := context.WithCancel(context.Background())
-	if i := f.Read(ctx, "a", func() []byte { cancel(); return data[:9] }); i != nil {
-		t.Errorf("ended on the way: %+v", i)
+	if i, err := f.Read(ctx, "a", func() ([]byte, error) { cancel(); return data[:9], nil }); i != nil || err != context.Canceled {
+		t.Errorf("ended on the way: %+v, %v", i, err)
 	}
-	if i := f.Read(ctx, "a", func() []byte { t.Error("read"); return nil }); i != nil {
-		t.Errorf("ended: %+v", i)
+	if i, err := f.Read(ctx, "a", func() ([]byte, error) { t.Error("read"); return nil, nil }); i != nil || err != context.Canceled {
+		t.Errorf("ended: %+v, %v", i, err)
 	}
-	if i := f.Read(context.Background(), "a", func() []byte { return data }); i == nil || i.Text != "label" {
-		t.Errorf("read again: %+v", i)
+	if i, err := f.Read(context.Background(), "a", func() ([]byte, error) { return data, nil }); err != nil || i == nil || i.Text != "label" {
+		t.Errorf("read again: %+v, %v", i, err)
+	}
+	limit, calls := errors.New("a limit"), 0
+	for range 2 {
+		if i, err := f.Read(context.Background(), "b", func() ([]byte, error) { calls++; return data, limit }); i != nil || err != limit || calls != 1 {
+			t.Errorf("a limit: %+v, %v, read %d times", i, err, calls)
+		}
 	}
 }
 

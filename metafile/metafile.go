@@ -155,13 +155,15 @@ type file struct {
 	mu   sync.Mutex
 	read bool
 	info *Info
+	err  error
 }
 
 // Read returns what Read finds in the metafile of an ID, whose bytes data
-// returns: nil where there are none, where they are no metafile, or where
-// ctx has ended. data is called once for an ID, and again only where ctx
-// ended before the metafile was read.
-func (f *Files) Read(ctx context.Context, id string, data func() []byte) *Info {
+// returns: nil where they are no metafile. data is called once for an ID. An
+// error of it, such as a limit that was reached, is returned for every place
+// that shows the metafile, so that each knows that its text is not there. The
+// error of ctx is not kept: the metafile is read again for the next that asks.
+func (f *Files) Read(ctx context.Context, id string, data func() ([]byte, error)) (*Info, error) {
 	f.mu.Lock()
 	e := f.byID[id]
 	if e == nil {
@@ -174,18 +176,25 @@ func (f *Files) Read(ctx context.Context, id string, data func() []byte) *Info {
 	f.mu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.read && ctx.Err() == nil {
-		b := data()
-		if ctx.Err() != nil {
-			return nil // the bytes can be short for that
-		}
-		info, err := Read(ctx, b)
-		if err != nil && err != ErrFormat {
-			return nil
-		}
-		e.info, e.read = info, true
+	if e.read {
+		return e.info, e.err
 	}
-	return e.info
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	b, err := data()
+	if ended := ctx.Err(); ended != nil {
+		return nil, ended // the bytes can be short for that
+	}
+	if err == nil {
+		if e.info, err = Read(ctx, b); err == ErrFormat {
+			err = nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	e.err, e.read = err, true
+	return e.info, e.err
 }
 
 // Remarks gathers what is to be said of the metafiles that a document shows:
