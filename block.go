@@ -628,7 +628,9 @@ type Image struct {
 	// source gives in another form. Empty when none is known.
 	Src string `json:"src,omitempty"`
 	// Width and Height are in pixels, 0 if unknown: those of the image as
-	// it is shown, where the ID has a position or a crop.
+	// it is shown, where the ID has a position or a crop. For an image of
+	// a web page they are the size that the page gives it, where it gives
+	// one, and 0 otherwise: that can differ from the pixels of Data.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Crop is what the document cuts off the image where it shows it, nil

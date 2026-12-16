@@ -18,6 +18,10 @@ type Marks struct {
 	mu   sync.Mutex
 	m    map[*gofastcore.Image]mark
 	long map[string]string // StoredID
+	// web has the long IDs of turned pictures (PlaceWeb), and untouched
+	// the IDs of those that a page also shows as they are stored.
+	web       map[string]string
+	untouched map[string]bool
 }
 
 // mark is the part of a picture that is shown, its position, and what it
@@ -39,6 +43,13 @@ type mark struct {
 	// why says why its data is not as it is shown, "" where that is to be
 	// made, and mime is put after it.
 	why, mime string
+	// stated is set where the size of the image is the one its page gives
+	// it, which stays whatever its data is (PlaceWeb).
+	stated bool
+	// upright is set where the data as it is stored is to say that it is
+	// upright: here, or where another block shows it, the page has the
+	// picture shown as it is stored against its EXIF data (PlaceWeb).
+	upright bool
 }
 
 // CMYK is the format of a JPEG of four inks, in place of "jpeg" (Format).
@@ -85,12 +96,22 @@ func (m *Marks) Place(img *gofastcore.Image, format string, c Cut, t Turn) {
 	if img.ID == "" || img.Address() != "" {
 		return // a picture outside the document keeps its address
 	}
-	long := len(img.ID) > maxID
+	m.place(img, format, c, t, mark{}, maxID)
+}
+
+// place is Place for an image that has an ID, whose mark is made of k, and
+// that is shown otherwise only if its name has no more than most bytes.
+func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mark, most int) {
+	long := len(img.ID) > most
 	img.ID = m.StoredID(img.ID)
-	k := mark{id: img.ID, inks: format == CMYK, width: img.Width, height: img.Height}
+	k.id, k.inks, k.width, k.height = img.ID, format == CMYK, img.Width, img.Height
 	k.cut(img, c, t)
 	switch {
 	case img.Crop == nil && t == 0 && !k.inks:
+		if k.upright {
+			k.make = false
+			m.mark(img, k)
+		}
 		return
 	case img.Crop == nil && t == 0:
 		k.does = ofInks
@@ -116,6 +137,56 @@ func (m *Marks) Place(img *gofastcore.Image, format string, c Cut, t Turn) {
 		k.make, k.box, k.turn = k.inks, image.Rect(0, 0, k.width, k.height), 0
 	}
 	m.mark(img, k)
+}
+
+// Stored is what a picture says of itself before its pixels, for PlaceWeb:
+// what Format returns, "" where its header cannot be read, its size in
+// pixels, and for a JPEG or PNG its Orientation.
+type Stored struct {
+	Format        string
+	Width, Height int
+	Orientation   Turn
+}
+
+// PlaceWeb is Place for a picture that a web page shows and that is in the
+// file of the page (a data: address, a page saved with its pictures, an
+// EPUB). A browser shows it as s says, turned by its EXIF data, unless the
+// page has it shown as it is stored (untouched, CSS's image-orientation:
+// none); its data is then Upright, so that no other program turns it.
+// Browsers follow that for a picture of the page's own origin, of a data:
+// address or of the archive that a page was saved in (MHTML), and turn one
+// from elsewhere all the same: the caller says untouched only for the
+// former. It differs from Place in three things:
+//
+//   - The size of img is the one that the page gives it, not one in pixels,
+//     and stays as it is.
+//   - Its ID can be an address of the web. Where something is put after
+//     that, so that it leads nowhere, Src is the address.
+//   - So its name can be longer, up to 2,048 bytes.
+//
+// All the pictures of a document are placed before Delivery goes through
+// its first part: where one block turns a picture that cannot be decoded,
+// and another shows it untouched, both have the picture as it is stored,
+// with one ID and so one data, which is then Upright for both.
+func (m *Marks) PlaceWeb(img *gofastcore.Image, s Stored, untouched bool) {
+	if img.ID == "" {
+		return
+	}
+	k := mark{stated: true, upright: untouched && s.Orientation != 0}
+	if k.upright {
+		s.Orientation = 0 // Delivery sets it in the data, once for all blocks
+	}
+	id, address := img.ID, img.Address()
+	width, height := img.Width, img.Height
+	img.Width, img.Height = s.Width, s.Height
+	m.place(img, s.Format, Cut{}, s.Orientation, k, maxWebID)
+	img.Width, img.Height = width, height
+	if len(img.ID) > maxID && img.ID != id {
+		img.ID = m.shared(img.ID)
+	}
+	if img.ID != id && img.Src == "" {
+		img.Src = address
+	}
 }
 
 // cut states on img, whose size is that of the whole picture, what c cuts
@@ -195,17 +266,45 @@ func (m *Marks) Keep(img *gofastcore.Image, why string) {
 	m.mark(img, mark{id: img.ID, width: img.Width, height: img.Height, why: why})
 }
 
-// mark keeps k for an image that has data.
+// mark keeps k for an image that has data. That the picture is shown as it
+// is stored counts for the other blocks that show it also where this one
+// has none.
 func (m *Marks) mark(img *gofastcore.Image, k mark) {
-	if m == nil || img.Data == nil {
+	if m == nil || img.Data == nil && !k.upright {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if k.upright {
+		if m.untouched == nil {
+			m.untouched = map[string]bool{}
+		}
+		m.untouched[k.id] = true
+	}
+	if img.Data == nil {
+		return
+	}
 	if m.m == nil {
 		m.m = map[*gofastcore.Image]mark{}
 	}
 	m.m[img] = k
+}
+
+// shared returns id, one string for all the images that have it.
+func (m *Marks) shared(id string) string {
+	if m == nil {
+		return id
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.web[id]; ok {
+		return s
+	}
+	if m.web == nil {
+		m.web = map[string]string{}
+	}
+	m.web[id] = id
+	return id
 }
 
 // Copy returns a copy of img, for another block that shows the picture
@@ -232,6 +331,7 @@ func (m *Marks) take(img *gofastcore.Image) mark {
 	k, ok := m.m[img]
 	if ok {
 		delete(m.m, img)
+		k.upright = m.untouched[k.id]
 	}
 	return k
 }

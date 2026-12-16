@@ -79,6 +79,11 @@ const asStored = "-r0"
 // shown as stored share one, and a name can be of 64 KB.
 const maxID = 256
 
+// maxWebID is maxID for a picture of a web page (PlaceWeb), whose name is
+// often an address of the web: go-fast-html gives those up to this length.
+// Equal ones that are turned share one string.
+const maxWebID = 2048
+
 // StoredID returns the ID of a picture shown as it is stored, whose
 // resource is id: what Place makes of it where nothing is cut or turned,
 // for what names the picture beside its block.

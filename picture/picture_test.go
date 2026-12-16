@@ -1105,7 +1105,13 @@ func FuzzShown(f *testing.F) {
 	f.Add(jpegOf(f, img), uint8(6), uint16(0x1213))
 	f.Add(pngOf(f, image.NewPaletted(image.Rect(0, 0, 3, 3), color.Palette{color.Black, color.White})), uint8(4), uint16(0x0100))
 	f.Add(jpegHeader(0xC2, 64, 64, 3), uint8(1), uint16(0))
+	f.Add(with(jpegOf(f, img), oriented(6)), uint8(0), uint16(0))
+	f.Add(chunked(pngOf(f, img), exifChunk(oriented(6))), uint8(0), uint16(0))
 	f.Fuzz(func(t *testing.T, data []byte, turn uint8, cut uint16) {
+		was := bytes.Clone(data)
+		if up := Upright(data); len(up) != len(data) || orientation(up) != 0 || !bytes.Equal(data, was) {
+			t.Fatalf("%q after Upright", orientation(up).Suffix())
+		}
 		p, err := Open(data)
 		if err != nil {
 			return
