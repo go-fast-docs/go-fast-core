@@ -134,6 +134,15 @@ type Options struct {
 	// Extractors do not call Child directly; they call ExtractChild.
 	Child ChildFunc
 
+	// ChildReads reports whether Child reads a file, told from its name,
+	// its media type and its first bytes or its directory, without reading
+	// it through. A program that sets a Child of its own sets this too, or
+	// leaves it nil and then has the text drawn in the picture of an
+	// embedded document beside what it reads of the document.
+	//
+	// Extractors do not call it directly; they call ReadsChild.
+	ChildReads ChildReadsFunc
+
 	// Name is recorded as Source.Name.
 	Name string
 
@@ -339,6 +348,28 @@ func ResolveLimit(v, def int64) int64 {
 		return math.MaxInt64
 	}
 	return v
+}
+
+// ChildReadsFunc reports whether a ChildFunc reads a file: false for a
+// format it does not know, and for an encrypted or a broken file where that
+// can be seen without reading it through. r is nil where the caller does
+// not have the bytes yet; the answer is then that for the name and the
+// media type. It may be called by several goroutines at once.
+type ChildReadsFunc func(name, mime string, r io.ReaderAt, size int64) bool
+
+// ReadsChild reports whether ExtractChild can be expected to read an
+// embedded document: what an extractor asks that meets the picture of one,
+// before the document itself is read. The text drawn in the picture
+// (NotePictureText) is an image of what the document holds, and is left
+// out where this is true. It is false where the depth limit stands in the
+// way, or Child or ChildReads is nil: the text is then given, as text given
+// twice is better than text lost. It may be called on a nil *Options.
+func (o *Options) ReadsChild(name, mime string, r io.ReaderAt, size int64) bool {
+	if o == nil || o.Child == nil || o.ChildReads == nil ||
+		int64(o.Depth) >= ResolveLimit(int64(o.Limits.MaxDepth), DefaultMaxDepth) {
+		return false
+	}
+	return o.ChildReads(name, mime, r, size)
 }
 
 // ExtractChild extracts one embedded document on behalf of an extractor
