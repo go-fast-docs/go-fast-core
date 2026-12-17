@@ -185,6 +185,10 @@ type player struct {
 	// drawn is the path.
 	path  bool
 	drawn path
+	// icons counts the comments iconOnly. pictured says that a bitmap was
+	// drawn, and texted that there was text before the first.
+	icons            int
+	pictured, texted bool
 	// damaged says that the records end before the metafile does.
 	damaged bool
 	records int
@@ -193,6 +197,17 @@ type player struct {
 	work, looked int
 	stopped      bool
 }
+
+// iconOnly is the comment by which OLE says that a metafile it makes is an
+// icon with a label: text of 8 bits in a WMF, UTF-16 in an EMF, with the zero
+// that ends it. No specification used here has it: it is in 38 of 1,416
+// metafiles taken from Office files. 37 are an icon, drawn before its label,
+// with the comment once in a WMF and twice in an EMF. The other is the view of
+// a document that shows two embedded files as icons.
+const iconOnly = "IconOnly\x00"
+
+// isIcon reports whether the metafile is one icon with its label.
+func (p *player) isIcon() bool { return p.icons > 0 && p.icons <= 2 && !p.texted }
 
 // path is what BeginPath to EndPath draw: the box of it, and whether it is
 // one rectangle. Of text the box is not known.
@@ -439,6 +454,7 @@ func (p *player) image(b *bitmap, x, y, w, h float64) {
 	if b.rop == ropNothing {
 		return
 	}
+	p.pictured = true
 	b.where, _ = p.rect(x, y, x+w, y+h)
 	m := p.toDevice()
 	// Which way its rows and columns run on the device.

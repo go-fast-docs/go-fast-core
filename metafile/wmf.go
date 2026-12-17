@@ -52,6 +52,7 @@ const (
 	metaExtFloodFill          = 0x0548
 	metaRoundRect             = 0x061C
 	metaPatBlt                = 0x061D
+	metaEscape                = 0x0626
 	metaCreateRegion          = 0x06FF
 	metaArc                   = 0x0817
 	metaPie                   = 0x081A
@@ -64,6 +65,10 @@ const (
 	metaSetDIBToDev           = 0x0D33
 	metaStretchDIB            = 0x0F43
 )
+
+// escapeComment is the number of the escape that programs write comments
+// with. [MS-WMF] 2.1.1.17 has it for another use, a metafile inside this one.
+const escapeComment = 0x000F
 
 // placeable is the Key of META_PLACEABLE ([MS-WMF] 2.3.2.3), a record of 22
 // bytes before the header.
@@ -237,6 +242,10 @@ func (w *wmf) record(function int, r []byte, at int) {
 	case metaExtTextOut:
 		w.paints()
 		w.extTextOut(r)
+	case metaEscape: // [MS-WMF] 2.3.6.1: EscapeFunction, ByteCount, EscapeData
+		if n := u16(r, 2); u16(r, 0) == escapeComment && n >= len(iconOnly) && n <= len(r)-4 && string(r[4:4+len(iconOnly)]) == iconOnly {
+			w.icons++
+		}
 	case metaBitBlt, metaStretchBlt, metaDIBBitBlt, metaDIBStretchBlt, metaSetDIBToDev, metaStretchDIB:
 		w.paints()
 		w.blt(function, r, at)

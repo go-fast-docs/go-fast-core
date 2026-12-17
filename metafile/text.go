@@ -139,6 +139,7 @@ func (p *player) write(s string, count int, x, y float64, a advance) {
 func (p *player) unreadable() { p.letter(&run{unread: true}) }
 
 func (p *player) letter(r *run) {
+	p.texted = p.texted || !p.pictured && !r.blank()
 	if r.path = p.path; r.path && !r.blank() {
 		p.drawn = path{where: everywhere, parts: p.drawn.parts + 1}
 	}

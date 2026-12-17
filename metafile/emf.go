@@ -567,8 +567,12 @@ func wide(b []byte) string {
 // comment looks at a comment for records of EMF+ ([MS-EMF] 2.3.3.2): the
 // first of them, EmfPlusHeader, has Flags at byte 2, whose lowest bit says
 // that the records of EMF beside it draw the picture too ([MS-EMFPLUS]
-// 2.3.3.3).
+// 2.3.3.3). It looks for the one of an icon too (iconOnly), which is in
+// UTF-16 here.
 func (e *emf) comment(r []byte) {
+	if size := u32(r, 8); size >= 18 && int64(size) <= int64(len(r)-12) && wide(r[12:30]) == iconOnly {
+		e.icons++
+	}
 	const plus, header = 0x2B464D45, 0x4001
 	if u32(r, 12) == plus && u16(r, 16) == header && u16(r, 18)&1 == 0 {
 		e.plus = true

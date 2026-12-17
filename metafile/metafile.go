@@ -58,6 +58,12 @@ type Info struct {
 	// glyphs, whose meaning only the font has, or a string that is not in
 	// its record.
 	Unreadable bool
+	// Icon says that it is the icon of an embedded file with a label under
+	// it, and no view of what the file holds: the metafile has the comment
+	// that OLE writes into such a one (iconOnly), and its text is drawn after
+	// the icon. Text is then the label, a name of the file or of its kind.
+	// The view of a document that shows embedded files as icons is none.
+	Icon bool
 	// PlusOnly says that it is drawn with records of EMF+ alone, which
 	// are not read, and Damaged that its records end before its end.
 	PlusOnly, Damaged bool
@@ -84,7 +90,7 @@ func Read(ctx context.Context, data []byte) (*Info, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	info.Damaged = p.damaged
+	info.Damaged, info.Icon = p.damaged, p.isIcon()
 	if info.PlusOnly {
 		return info, nil
 	}
@@ -118,8 +124,12 @@ func isWMF(b []byte) bool {
 // the metafile holds one picture; c is what the document cuts off the
 // metafile. Its media type is first made that of the metafile. Where i is
 // nil, the file is none, and is placed as it is. Where b has no image, as
-// with ImagesNone, there is only the note. Where b stands for an embedded document of which Options.ReadsChild
-// says that it is read, the note is left out by the caller.
+// with ImagesNone, there is only the note.
+//
+// Where b stands for an embedded document of which Options.ReadsChild says
+// that it is read, the caller leaves the note out, as the document has the
+// text; but not the label of an icon (Icon), which the document does not
+// have.
 func (i *Info) Place(marks *picture.Marks, b *gofastcore.Block, id string, c picture.Cut, t picture.Turn) (note gofastcore.Block, ok bool) {
 	if b.Image != nil {
 		if i != nil {

@@ -168,6 +168,51 @@ func TestUnread(t *testing.T) {
 	}
 }
 
+// TestIcon: the comment that OLE writes into an icon is told, whole and at
+// the start of a comment alone.
+func TestIcon(t *testing.T) {
+	utf16 := func(s string) (b []byte) {
+		for _, c := range []byte(s) {
+			b = append(b, c, 0)
+		}
+		return b
+	}
+	m := scene(32, 32)
+	icon := func(e *emfFile) *emfFile {
+		return e.stretch(m, 24, false, copies, [4]int{0, 0, 32, 32}, 44, 0, 32, 32).font(1, -20, 0, 0, "Arial").text(10, 40, "Book.xlsx", nil)
+	}
+	emf := func(size int, comment []byte) []byte {
+		c := func(e *emfFile) *emfFile { return e.rec(emrComment, []int{size}, comment...) }
+		return c(c(icon(drawing()))).bytes()
+	}
+	named := func(e *emfFile) *emfFile { return e.rec(emrComment, []int{18}, utf16("IconOnly\x00")...) }
+	wmf := func(escape int, comment string) []byte {
+		return placedWMF().stretch(m, 24, [4]int{0, 0, 32, 32}, 44, 0, 32, 32).rec(metaEscape, []int{escape, len(comment)}, []byte(comment)...).font(0, -20, 0, 0, "Arial").text(10, 10, "Book.xlsx", nil).bytes()
+	}
+	for _, c := range []struct {
+		name string
+		data []byte
+		want bool
+	}{
+		{"EMF", emf(18, utf16("IconOnly\x00")), true},
+		{"EMF, another comment", emf(18, utf16("IconOnlyX")), false},
+		{"EMF, a comment that states more than it has", emf(1<<30, utf16("IconOnly\x00")), false},
+		{"EMF, a comment that ends before", emf(4, utf16("Ic")), false},
+		{"EMF, none", emf(0, nil), false},
+		{"EMF, text before the icon", named(named(icon(drawing().font(2, -20, 0, 0, "Arial").text(0, 0, "Book.xlsx", nil)))).bytes(), false},
+		{"EMF, two icons", named(named(icon(named(named(icon(drawing())))))).bytes(), false},
+		{"EMF, text alone", named(drawing().font(1, -20, 0, 0, "Arial").text(10, 10, "Book.xlsx", nil)).bytes(), false},
+		{"WMF", wmf(0x0F, "IconOnly\x00"), true},
+		{"WMF, another comment", wmf(0x0F, "IconOnlyX"), false},
+		{"WMF, another escape", wmf(0x10, "IconOnly\x00"), false},
+		{"WMF, shorter", wmf(0x0F, "Icon"), false},
+	} {
+		if i := read(t, c.name, c.data); i.Icon != c.want || !strings.HasPrefix(i.Text, "Book.xlsx") {
+			t.Errorf("%s: icon %v, text %q", c.name, i.Icon, i.Text)
+		}
+	}
+}
+
 // TestEnded: what a reading found that was ended is not remembered, and the
 // error of the bytes is.
 func TestEnded(t *testing.T) {
