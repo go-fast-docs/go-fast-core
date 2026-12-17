@@ -4,7 +4,6 @@ import (
 	"image"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	gofastcore "github.com/go-fast-docs/go-fast-core"
@@ -47,50 +46,28 @@ func (c Cut) box(w, h int) image.Rectangle {
 
 // Of returns what Marks.Place makes of c for a picture of w by h pixels,
 // for a library whose pictures do not go through Marks: the pixels that
-// are left, what Image.Crop states, and what goes after the ID of the
-// picture, before its position (Turn.Suffix). Where the name of the picture
-// itself ends as a crop or a position does, its ID is first what
-// Marks.StoredID makes of it: two pictures could have one ID otherwise.
+// are given, what Image.Crop states, and what goes after the ID of the
+// picture, before its position (Turn.Suffix).
 //
-// Look first at box.Empty(), where there is nothing to crop, then at crop:
-// suffix is "" in both cases below.
-//
-//   - A c that cuts nothing, or less than half a pixel at each side, is
-//     no crop: box is all of the picture, crop is nil and suffix "".
-//   - A c that leaves nothing has an empty box. There is no picture to
-//     give, so suffix is "", and crop states what is cut off all the same.
-//     So it is for a picture whose size is not known, 0.
+// A crop is stated and not done: the picture is given whole, as it is
+// stored, so box is all of it and suffix is always "". crop states what the
+// document cuts off, so that a program can cut it itself; it is nil where c
+// cuts nothing, or less than half a pixel at each side. box is empty only
+// for a picture whose size is not known, 0.
 func (c Cut) Of(w, h int) (box image.Rectangle, crop *gofastcore.ImageCrop, suffix string) {
 	whole := image.Rect(0, 0, w, h)
 	if c = c.clean(); c == (Cut{}) {
 		return whole, nil, ""
 	}
-	if box = c.box(w, h); w > 0 && h > 0 && box == whole {
+	if w > 0 && h > 0 && c.box(w, h) == whole {
 		return whole, nil, ""
 	}
-	if !box.Empty() {
-		suffix = cropSuffix(box)
-	}
-	return box, c.crop(w, h), suffix
+	return whole, c.crop(w, h), ""
 }
 
 // crop returns c as it is stated on an image of w by h pixels.
 func (c Cut) crop(w, h int) *gofastcore.ImageCrop {
 	return &gofastcore.ImageCrop{Left: c.Left, Top: c.Top, Right: c.Right, Bottom: c.Bottom, Width: w, Height: h}
-}
-
-// cropSuffix is what a crop adds to the ID of a picture, before its
-// position: the first pixel that is left, across and down, and how many
-// are, so that two crops that leave the same pixels have one ID.
-func cropSuffix(box image.Rectangle) string {
-	b := append(make([]byte, 0, 32), "-crop"...)
-	for i, v := range [4]int{box.Min.X, box.Min.Y, box.Dx(), box.Dy()} {
-		if i > 0 {
-			b = append(b, '-')
-		}
-		b = strconv.AppendInt(b, int64(v), 10)
-	}
-	return string(b)
 }
 
 // bitmapSuffix is what the ID of a bitmap has after that of the file that

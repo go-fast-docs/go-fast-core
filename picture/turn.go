@@ -1,5 +1,6 @@
 // Package picture makes the data of a picture the picture as its document
-// shows it: cropped, turned and mirrored.
+// shows it: turned and mirrored, with what the document crops stated
+// and not done.
 //
 // A file stores the pixels of a picture row after row, and says beside
 // them how the picture is placed: a turn and mirrors (DrawingML's a:xfrm,
@@ -12,12 +13,13 @@
 //   - Of finds the position of a picture, one of eight (Turn), and Cut is
 //     what is cut off its sides before it is turned;
 //   - Marks gives the image block its ID and its size as it is shown, and
-//     states the crop, with ImagesMeta and ImagesData alike;
-//   - Delivery gives the first block of each ID its data, cropped and
-//     turned, and says on the part what could not be (WarnImageAsStored).
+//     states the crop in Image.Crop, with ImagesMeta and ImagesData alike;
+//     the picture is not cut, so that its data holds all the file holds;
+//   - Delivery gives the first block of each ID its data, turned, and says
+//     on the part what could not be (WarnImageAsStored).
 //
-// A picture shown as it is stored keeps the bytes of its file, which are
-// not looked at: nearly all pictures are such. Only a JPEG of four inks
+// A picture shown as it is stored, cropped or not, keeps the bytes of its
+// file, which are not looked at: nearly all pictures are such. Only a JPEG of four inks
 // (CMYK) is made RGB all the same.
 //
 // A web page also shows a JPEG turned by its EXIF data, which nothing but

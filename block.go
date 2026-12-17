@@ -595,8 +595,8 @@ type ImageCrop struct {
 	// Left, Top, Right and Bottom are how much is cut at each side: parts
 	// of the width and the height of the image as it is stored, not
 	// turned, from 0 to 1, rounded to five decimals. The file states them
-	// so, or as lengths, of which the extractor makes parts. What is cut
-	// is to the pixel nearest to each.
+	// so, or as lengths, of which the extractor makes parts. The data of
+	// the image is not cut: a program that wants the part shown cuts it.
 	Left   float64 `json:"left,omitempty"`
 	Top    float64 `json:"top,omitempty"`
 	Right  float64 `json:"right,omitempty"`
@@ -616,9 +616,8 @@ type Image struct {
 	// of the resource ("image1.jpeg-r90", "-r180", "-r270" for a turn
 	// clockwise, "-m" for a mirror, "-m90", "-m180", "-m270" for a mirror
 	// and then a turn): a resource shown in two positions is two images.
-	// One the document crops has the pixels that are left before that:
-	// "image1.jpeg-crop120-80-640-480" is 640 by 480 of them, from 120
-	// right of and 80 below the corner of the image stored.
+	// A crop changes neither the ID nor the data, which hold all of the
+	// image: Crop states it.
 	ID   string `json:"id,omitempty"`
 	MIME string `json:"mime,omitempty"`
 	// Src is where the picture can be opened when its ID is not itself an

@@ -431,13 +431,13 @@ func TestPlace(t *testing.T) {
 	}{
 		{"whole", data, picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
 		{"cut beside it", data, picture.Cut{Left: 0.4}, 0, "word/media/image3.emf-bitmap", m},
-		{"cut into it", data, picture.Cut{Left: 0.6, Right: 0.1, Bottom: 0.25}, 0, "", m.SubImage(image.Rect(12, 0, 48, 30))},
+		{"cut into it", data, picture.Cut{Left: 0.6, Right: 0.1, Bottom: 0.25}, 0, "word/media/image3.emf-bitmap", m}, // stated, not done
 		{"turned", data, picture.Cut{}, picture.Left, "word/media/image3.emf-bitmap-m", turned(m, true, false)},
 		// The frame is 120 by 80 units.
 		{"a frame one unit short", at(60, 0, 61, 81), picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
 		{"a frame that begins one unit late", at(-1, -1, 121, 81), picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
-		{"a frame three pixels short", at(60, 0, 63, 80), picture.Cut{}, 0, "", m.SubImage(image.Rect(0, 0, 57, 40))},
-		{"a frame one unit short, cut", at(60, 0, 61, 80), picture.Cut{Right: 0.1}, 0, "", m.SubImage(image.Rect(0, 0, 47, 40))},
+		{"a frame three pixels short", at(60, 0, 63, 80), picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
+		{"a frame one unit short, cut", at(60, 0, 61, 80), picture.Cut{Right: 0.1}, 0, "word/media/image3.emf-bitmap", m},
 	} {
 		img, warnings := whole(true, c.data, c.cut, c.turn)
 		got, err := png.Decode(bytes.NewReader(img.Data))
@@ -462,10 +462,11 @@ func TestPlace(t *testing.T) {
 			t.Errorf("%s: without data %s %s %dx%d", c.name, meta.ID, meta.MIME, meta.Width, meta.Height)
 		}
 	}
-	// All of it cut off, and a drawing that is none.
+	// All of it cut off: the bitmap all the same, with the crop stated; and
+	// a drawing that is none.
 	img, warnings := whole(true, data, picture.Cut{Right: 0.5}, 0)
-	if img.ID != "word/media/image3.emf" || img.MIME != "image/emf" || !bytes.Equal(img.Data, data) || len(warnings) != 1 {
-		t.Errorf("nothing left: %s %s, %v", img.ID, img.MIME, warnings)
+	if img.ID != "word/media/image3.emf-bitmap" || img.MIME != "image/png" || img.Crop == nil || len(warnings) != 0 {
+		t.Errorf("all cut off: %s %s, %+v, %v", img.ID, img.MIME, img.Crop, warnings)
 	}
 	lines := drawing().rect(0xFF, true, 10, 10, 60, 60).bytes()
 	if img, warnings = whole(true, lines, picture.Cut{}, 0); img.ID != "word/media/image3.emf" || img.MIME != "image/emf" || img.Data == nil || len(warnings) != 0 {

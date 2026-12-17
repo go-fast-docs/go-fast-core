@@ -70,10 +70,10 @@ func Format(name string, cfg image.Config) string {
 const ofInks = "it is a JPEG of printing inks (CMYK), which the document shows in the colours of a screen"
 
 // Place makes img, which describes a picture as it is stored, describe it
-// as the document shows it: what c leaves of it, in the position t. Its
-// ID has the pixels that are left (cropSuffix) and the position
-// (Turn.Suffix) after it, its size is that of what is shown, and its Crop
-// states c. format is that of the stored picture (Format), "" where its
+// as the document shows it, in the position t: its ID has the position
+// (Turn.Suffix) after it and its size is that of what is shown. A crop is
+// stated and not done: the picture is given whole, and Crop states what c
+// cuts off it (Cut.Of), so that whoever reads it decides what to do. format is that of the stored picture (Format), "" where its
 // header cannot be read.
 //
 // A JPEG of four inks (CMYK) is made RGB also where c and t are zero: few
@@ -86,9 +86,8 @@ const ofInks = "it is a JPEG of printing inks (CMYK), which the document shows i
 // it, so that equal IDs are equal pictures.
 //
 // A crop that takes less than half a pixel at each side is none. A
-// picture that is neither PNG nor JPEG is not decoded here, and of one
-// that c leaves nothing of there is nothing to give: img then keeps the
-// ID and the size of the data it has, and Crop is stated all the same.
+// picture that is neither PNG nor JPEG is not decoded here: img then keeps
+// the ID and the size of the data it has, and Crop is stated all the same.
 //
 // Where img has data, it is the data as it is stored, and what is shown of
 // it is kept for Delivery.
@@ -107,26 +106,22 @@ func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mar
 	k.id, k.inks, k.width, k.height = img.ID, format == CMYK, img.Width, img.Height
 	suffix := k.cut(img, c, t)
 	switch {
-	case img.Crop == nil && t == 0 && !k.inks:
+	case t == 0 && !k.inks:
 		if k.upright {
 			k.make = false
 			m.mark(img, k)
 		}
 		return
-	case img.Crop == nil && t == 0:
-		k.does = ofInks
 	case t == 0:
-		k.does = "the document crops it, so that its data holds more than the document shows"
-	case img.Crop == nil:
-		k.does = "the document turns or mirrors it"
+		k.does = ofInks
 	default:
-		k.does = "the document crops it, so that its data holds more than the document shows, and turns or mirrors it"
+		k.does = "the document turns or mirrors it"
 	}
 	switch {
 	case format != "png" && format != "jpeg" && !k.inks:
 		k.why, k.mime = ", and its format is not decoded here", img.MIME
 	case k.box.Empty():
-		k.does, k.why = "the document crops it", " and leaves nothing of it"
+		k.why = ", and its size is not known"
 	case long && k.does != ofInks:
 		k.why = ", and its name is too long to say so in its ID"
 	default:
@@ -190,8 +185,8 @@ func (m *Marks) PlaceWeb(img *gofastcore.Image, s Stored, untouched bool) {
 }
 
 // cut states on img, whose size is that of the whole picture, what c cuts
-// off it, and keeps for k the box that is left and the position. It
-// returns what the crop adds to the ID (Cut.Of).
+// off it, and keeps for k the box that is given, all of it, and the
+// position. It returns what the crop adds to the ID (Cut.Of), nothing.
 func (k *mark) cut(img *gofastcore.Image, c Cut, t Turn) (suffix string) {
 	k.make, k.turn = true, t
 	box, crop, suffix := c.Of(img.Width, img.Height)
@@ -211,15 +206,14 @@ func (k *mark) shown(img *gofastcore.Image, suffix string) {
 // PlaceSource is Place for a picture whose file is a drawing that holds
 // nothing but one bitmap, src (package metafile): img, which describes the
 // file as it is stored, then describes the bitmap as the document shows
-// it. Its ID is that of the file with "-bitmap" after it, before the crop
-// and the position, its media type image/png, the format its data is
-// written in, and its size that of the bitmap. c is what is cut off the
-// bitmap, not off the drawing.
+// it. Its ID is that of the file with "-bitmap" after it, before the
+// position, its media type image/png, the format its data is written in,
+// and its size that of the bitmap. c is what is cut off the bitmap, not off
+// the drawing: it is stated in Crop, and the bitmap is given whole.
 //
 // Where the bitmap cannot be given, Delivery gives the file as it is
 // stored, with the ID, the media type and the size that img came with. So
-// does PlaceSource where c leaves nothing of it, or where the name is too
-// long for an ID.
+// does PlaceSource where the name is too long for an ID.
 func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
 	if img.ID == "" || img.Address() != "" {
 		return
@@ -229,9 +223,6 @@ func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
 	k := mark{id: img.ID, as: img.MIME, width: img.Width, height: img.Height, src: src, does: ofBitmap}
 	img.Width, img.Height = src.Size()
 	suffix := k.cut(img, c, t)
-	if img.Crop != nil {
-		k.does = ofBitmap + ", of which the document shows a part"
-	}
 	if !k.box.Empty() && !long {
 		img.ID += bitmapSuffix
 		img.MIME = "image/png"
@@ -241,7 +232,7 @@ func (m *Marks) PlaceSource(img *gofastcore.Image, src Source, c Cut, t Turn) {
 	}
 	why := ofBitmap + ", and its name is too long to say so in its ID"
 	if k.box.Empty() {
-		why = ofBitmap + ", and the document crops it and leaves nothing of it"
+		why = ofBitmap + ", and its size is not known"
 	}
 	img.Width, img.Height = k.width, k.height
 	m.mark(img, mark{id: k.id, width: k.width, height: k.height, why: why})
