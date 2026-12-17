@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.12.0 (2026-12-17)
+
+- **The orientation in the EXIF data of a JPEG or PNG, for the libraries whose documents browsers show** (README, Images).
+  `picture.Orientation` reads the position it states, as Chromium reads it: of the EXIF segments of a JPEG before its first
+  scan, or the `eXIf` chunks of a PNG before its pixels whose checksum is right, the first counts, and in its first directory
+  the first orientation of 1 to 8. Nothing looks at it unasked: Word, PowerPoint and what shows a PDF do not follow it, and
+  the pictures of their libraries do not change.
+  - `picture.Marks.PlaceWeb` is `Place` for a picture of a web page: `Image.Width` and `Height` stay those that the page gives
+    it, and where its ID is an address of the web that gets a position after it, `Image.Src` keeps the address. Its name can
+    have up to 2,048 bytes, where 256 are the most for `Place`.
+  - `picture.Upright` returns a JPEG or PNG with that orientation set to upright. `Delivery` gives a picture so that its page
+    shows as it is stored, with one copy for all the blocks that show it.
+  - New `TestOrientation`, `TestOrientationBroken`, `TestOrientationPNG`, `TestUpright`, `TestPlaceWeb`, `TestPlaceWebStored`,
+    `TestPlaceWebBoth`, `TestPlaceWebNoData`, `TestPlaceWebCopies` and `TestPlaceWebLong`; `FuzzShown` also reads the
+    orientation and sets it.
+- The comment of `Image.Width` and `Height` says that for an image of a web page they are the size that the page gives it.
+- README, Images: where a picture with no address stands in a link, Markdown has that link, of its alternative text or `image`,
+  on the line after the comment `<!-- image -->`.
+- `imagefile`: the HTML of a mail whose picture has an ID made of its bytes links to the file of the attached picture, where Markdown had `<!-- image -->`. go-fast-email gives such an ID to a picture whose Content-ID another picture has. `TestDocumentAttached` has the cases.
+- **The first bytes of a compressed member are read faster.** `inflate.Reader`, which the readers of zip packages use, filled its
+  buffer of 96 KiB before it gave the first byte. It decompresses little more than is asked for at first, at least 4 KiB, and
+  four times as much each time after that. go-fast-html reads the header of each picture of an EPUB: 15 books take 2.4 ms each,
+  where they took 3.4. Whole members take the time they took, and each read gives the same bytes as before, also of a damaged
+  member, so that what counts against a limit stays the same. New `TestReaderSteps`.
+- **New `limittest.Apart`: a test of memory whose result does not depend on how long a collection takes.** With `if limittest.Apart(t) { return }` as its first line, a test runs in a process of its own under a collector that stops the program while it collects (`GODEBUG=gcstoptheworld=1`). The default collector works beside the program, and what is allocated meanwhile counts as held: one test of go-fast-msbin, which holds 80 to 93 MiB, had a peak of 176 to 302 MiB from run to run on 16 processors, and fails above 288. No other test changes, and no bound does. The documentation of `Measure` says what was found.
+  - New `TestApart`, `TestApartNames`, `TestApartFails`, `TestApartEnds`, `TestStopped`.
+- **Drawings of Windows (WMF, EMF) are read for what they hold besides lines: new package `metafile`** (README, Images). Office files are full of them, and each was given as it is stored: a photograph wrapped in one could not be opened by most programs, and the labels of a diagram were nowhere in the text. Each library says in its changelog when it reads them.
+  - **A drawing that paints one bitmap and nothing else that is seen is given as that bitmap**: a PNG with the same pixels, with the ID of the drawing and `-bitmap` after it. `picture.Marks.PlaceSource` places such a picture, and `picture.Source` is what it asks of one; where the bitmap cannot be given, the drawing is, with its own ID and media type and the warning `image.as_stored`.
+  - **The text that a drawing draws is a note of the new type `picture_text`** (`NotePictureText`), after the picture and with its place, a line for each line drawn. The new attribute `picture` (`AttrPicture`) has the ID of the drawing as it is stored.
+  - **New `Options.ChildReads` and `Options.ReadsChild`**: whether an embedded document is going to be read, asked where its picture is met. The text drawn in the picture is left out then, as the document has it. A program that sets `Child` sets `ChildReads` beside it; without it the text is given.
+  - `metafile.Info.Icon` says that a drawing is the icon of an embedded file with its label, by the comment `IconOnly` that OLE writes. A library keeps the label: the document does not have it.
+  - What is drawn with records of EMF+ alone is not read, and is counted in `input.unread_content`, as a damaged drawing is, and one with text given as numbers of glyphs.
+  - Of one drawing 1 MiB of text is given, and the notes are taken from `Limits.MaxTextBytes`; both say `limit.exceeded` where they leave text out.
+  - The media type of a drawing is `image/wmf` or `image/emf`, for which files state several names.
+  - New `picture.Marks.StoredID`: the ID that `Place` gives a picture that is shown as it is stored.
+  - New `TestPicture`, `TestAround`, `TestMask`, `TestStrips`, `TestRunLength` (the examples of [MS-WMF]), `TestMasksOfColours`, `TestPlace`, `TestText`, `TestPolyText`, `TestUnread`, `TestIcon`, `TestEnded`, `TestMaxText`, `TestNotes`, `TestNotesLeftOut`, `TestNotesTake`, `TestWork`, `TestStops`, `TestMemory` and the fuzz target `FuzzRead` of `metafile`, `TestPlaceSource` of `picture`, and `TestReadsChild`.
+- **Pictures are no longer cut: a picture that the document crops is given whole, and `Image.Crop` says what is cut off**
+  (README, Images). v0.11.0 gave the part shown, with the pixels left in the ID (`-crop1240-1160-624-1238`). Now the data
+  holds all that the file holds, also what the page does not show, so that a program sees everything that is in its
+  documents and decides itself what to do with a part that is hidden; and a picture that is only cropped is not decoded
+  and written again, which took time and some quality. A crop changes neither the ID nor the data: a picture shown whole
+  and cropped is one ID with one data. Turns, mirrors and the colours of printing inks are done as before. Schema 0.5 is
+  amended so before any library writes it. `image.as_stored` no longer speaks of crops.
+  - `Marks.Place`, `PlaceSource` and `Cut.Of` keep the whole picture; a drawing that holds one bitmap gives all of the bitmap.
+  - `TestPlaceCut`, `TestCutOf`, `TestDeliveryCut`, `TestIDs`, `TestInksAsShown`, `TestPlaceSource` and metafile's `TestPlace` have the
+    new rule.
+- **For a library whose pictures do not go through `picture.Marks`** (go-fast-pdf):
+  - New `picture.Cut.Of`: what `Image.Crop` states of a crop, with the same rounding as `Marks.Place` and `PlaceSource`,
+    which use it. New `TestCutOf`.
+  - New constant `PictureWork`, 8: how many times `MaxDecodedBytes` the room for making pictures is. It had this value, and no
+    name outside the package.
+
 ## v0.11.0 (2026-12-17)
 
 - **Markdown of documents with many pictures is written faster.** The renderer made two replacers for each picture, which took 25 times as long as writing it, and 13 KB of memory each time; they are made once now. The text is the same byte for byte. 1,000 pictures take 0.04 ms, where they took 1.0. gofast over the development files, processor time: 1,089 PDF files 1.47 s, where it was 1.80; 3,000 web pages 2.04 s, where it was 2.44.
