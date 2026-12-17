@@ -93,15 +93,21 @@ func (p *Pictures) Part(part *gofastcore.Part) error {
 // embedded document refers to: one attached to the message the document is
 // in, its own or, for the HTML in the RTF body of an Outlook message, that
 // further out. The address may have percent escapes (RFC 2392), which the
-// ID of the attached picture has not.
+// ID of the attached picture has not. So has an ID made of a hash, which
+// go-fast-email gives a picture whose address another one has.
 func (p *Pictures) attached(id string) string {
 	const scheme = "cid:"
-	if p.in == nil || len(id) < len(scheme) || !strings.EqualFold(id[:len(scheme)], scheme) {
+	var names []string
+	switch {
+	case p.in == nil:
 		return ""
-	}
-	names := []string{scheme + id[len(scheme):]}
-	if u, err := url.PathUnescape(names[0]); err == nil && u != names[0] {
-		names = append(names, u)
+	case strings.HasPrefix(id, "sha256-"), strings.HasPrefix(id, "sha256:"):
+		names = []string{id}
+	case len(id) >= len(scheme) && strings.EqualFold(id[:len(scheme)], scheme):
+		names = []string{scheme + id[len(scheme):]}
+		if u, err := url.PathUnescape(names[0]); err == nil && u != names[0] {
+			names = append(names, u)
+		}
 	}
 	for q := p.in; q != nil; q = q.in {
 		for _, name := range names {

@@ -1,0 +1,1 @@
+- `imagefile`: the HTML of a mail whose picture has an ID made of its bytes links to the file of the attached picture, where Markdown had `<!-- image -->`. go-fast-email gives such an ID to a picture whose Content-ID another picture has. `TestDocumentAttached` has the cases.

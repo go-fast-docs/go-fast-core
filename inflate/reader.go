@@ -7,6 +7,12 @@ import "io"
 // output, which matches may copy from, and a piece of 64 KiB, not the
 // whole output as Raw does: for a member too large to hold whole.
 //
+// It decompresses little more than is asked for at first, and four times as
+// much each time after that, until its buffer is full: a caller that wants
+// the first bytes of a stream does not pay for a whole buffer. Its reads do
+// not show that: a Read gives what it would give if the buffer were filled
+// at once, as many bytes as p has room for or as are left in the buffer.
+//
 // It gives the bytes Raw gives and then the error Raw would return, or
 // io.EOF where Raw returns none. Reset readies it for another stream,
 // keeping its buffer and tables. A Reader is for one goroutine at a time.
@@ -16,11 +22,14 @@ type Reader struct {
 	r     int   // the next byte of buf to give
 	limit int64 // the output the stream may give
 	err   error // the error once the stream is done, io.EOF if none
+	step  int   // how much to decompress next, if the buffer has more room
 }
 
 const (
 	window = 32 << 10 // the farthest back a match reaches
 	piece  = 64 << 10
+	// firstStep is the least that is decompressed at a time.
+	firstStep = 4 << 10
 )
 
 // NewRawReader returns a Reader of the raw deflate stream src. limit
@@ -36,7 +45,8 @@ func (z *Reader) Reset(src []byte, limit int64) {
 	d := z.d
 	d.start(src, 0)
 	d.stream = true
-	d.out, d.w, d.base = nil, 0, 0
+	d.out, d.w, d.base, d.more = nil, 0, 0, false
+	z.step = firstStep
 	z.r, z.limit, z.err = 0, max(limit, 0), nil
 }
 
@@ -44,7 +54,7 @@ func (z *Reader) Reset(src []byte, limit int64) {
 func (z *Reader) Read(p []byte) (int, error) {
 	d := z.d
 	for {
-		if z.r < d.w {
+		if z.r < d.w && (!d.more || d.w-z.r >= len(p)) {
 			n := copy(p, z.buf[z.r:d.w])
 			z.r += n
 			return n, nil
@@ -55,7 +65,7 @@ func (z *Reader) Read(p []byte) (int, error) {
 		if len(p) == 0 {
 			return 0, nil
 		}
-		if d.w > window {
+		if d.w > window && !d.more {
 			// Everything has been given: keep the last 32 KiB for the
 			// matches to come. base, where the output began, moves back
 			// with it, past the start of the buffer.
@@ -72,13 +82,19 @@ func (z *Reader) Read(p []byte) (int, error) {
 		} else {
 			d.out, d.atLimit = z.buf, false
 		}
+		// A step of the room there is, if that is not nearly all.
+		step := max(z.step, z.r+len(p)-d.w)
+		if d.more = step < len(d.out)-d.w-fastRoom; d.more {
+			d.out = d.out[:d.w+step+fastRoom]
+			z.step = 4 * step
+		}
 		d.limit = len(d.out)
 		switch err := d.blocks(); err {
 		case errFull:
 		case nil:
-			z.err = io.EOF
+			z.err, d.more = io.EOF, false
 		default:
-			z.err = err
+			z.err, d.more = err, false
 		}
 	}
 }

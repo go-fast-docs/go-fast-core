@@ -87,21 +87,22 @@ func TestDocument(t *testing.T) {
 // one first shown where it is not wanted is saved where it is.
 // A cid: address in an embedded document is that of a picture attached to
 // the message it is in, however deep the document is (the HTML in the RTF
-// body of an Outlook message), with its percent escapes or without.
+// body of an Outlook message), with its percent escapes or without. So is
+// an ID made of a hash, as that of a picture whose address another has.
 func TestDocumentAttached(t *testing.T) {
 	doc := func(children []*gofastcore.Document, blocks ...gofastcore.Block) *gofastcore.Document {
 		return &gofastcore.Document{Parts: []gofastcore.Part{{Blocks: blocks}}, Children: children}
 	}
 	gif := []byte("GIF89a")
-	html := doc(nil, block("CID:a%20b@x", nil), block("cid:a b@x", nil), block("cid:c@x", nil), block("a b@x", nil), block("cid:%zz", nil))
+	html := doc(nil, block("CID:a%20b@x", nil), block("cid:a b@x", nil), block("cid:c@x", nil), block("a b@x", nil), block("cid:%zz", nil), block("sha256-12-r90", nil), block("sha256:34", nil), block("sha256-56", nil))
 	// A message within the message: its own picture comes first.
 	inner := doc([]*gofastcore.Document{doc(nil, block("cid:a b@x", nil))}, block("cid:a b@x", gif))
-	d := doc([]*gofastcore.Document{doc([]*gofastcore.Document{html}), inner}, block("cid:a b@x", png))
+	d := doc([]*gofastcore.Document{doc([]*gofastcore.Document{html}), inner}, block("cid:a b@x", png), block("sha256-12-r90", png), block("sha256:34", gif))
 	if err := newFolder(t, t.TempDir()).Document(Options{}).Save(d); err != nil {
 		t.Fatal(err)
 	}
 	saved := nameOf(png) + ".png"
-	for i, want := range []string{saved, saved, "", "", ""} {
+	for i, want := range []string{saved, saved, "", "", "", saved, nameOf(gif) + ".gif", ""} {
 		if im := html.Parts[0].Blocks[i].Image; im.Src != want {
 			t.Errorf("%s: %q, want %q", im.ID, im.Src, want)
 		}

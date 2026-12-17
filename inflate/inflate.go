@@ -295,6 +295,10 @@ type decoder struct {
 	// stream: a Reader's decoder, whose out is a buffer it empties, not
 	// grows; atLimit: the end of that buffer is also the limit.
 	stream, atLimit bool
+	// more: the end of out is neither of the two, and the Reader goes on
+	// from where it is filled to. The decoder stops before it where the
+	// fast loop has no room left, so that a step costs no time.
+	more bool
 }
 
 // The states of a decoder between calls of blocks.
@@ -328,7 +332,7 @@ func (d *decoder) start(src []byte, pos int) {
 // full is the error for output that has reached the end of out: errFull
 // for a Reader whose buffer it is, ErrLimit at the limit.
 func (d *decoder) full() error {
-	if d.stream && !d.atLimit {
+	if d.stream && (d.more || !d.atLimit) {
 		return errFull
 	}
 	return ErrLimit
@@ -408,7 +412,7 @@ func deflate(dst, src []byte, pos, end int) ([]byte, int, error) {
 
 	d := decoders.Get().(*decoder)
 	d.start(src, pos)
-	d.stream = false
+	d.stream, d.more = false, false
 	d.out, d.w, d.base, d.limit = dst[:min(cap(dst), end)], base, base, end
 	err := d.blocks()
 	out, w, after := d.out, d.w, d.pos-int(d.n>>3)
@@ -755,6 +759,11 @@ loop:
 			}
 			w += length
 			continue
+		}
+
+		if d.more && len(out)-w < fastRoom {
+			err = errFull
+			break loop
 		}
 
 		// The careful way, one symbol at a time: near the end of the
