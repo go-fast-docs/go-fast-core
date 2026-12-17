@@ -322,3 +322,39 @@ func FuzzReaderInputOffset(f *testing.F) {
 		endsAt(t, z, src)
 	})
 }
+
+// TestReaderSteps: a Reader decompresses little more than is asked for at
+// first, and its reads are cut as if it had filled its buffer each time:
+// what archive/zip gives of a damaged member depends on that.
+func TestReaderSteps(t *testing.T) {
+	d := large()
+	for _, level := range levels {
+		src := compressed(t, rawFormat, d, level)
+		z := NewRawReader(nil, 0)
+		for _, size := range []int{1, 500, 4096, 10000, 60000} {
+			z.Reset(src, 1<<30)
+			if n, err := z.Read(make([]byte, size)); n != size || err != nil {
+				t.Fatalf("level %d: %d bytes of %d, %v", level, n, size, err)
+			}
+			if most := max(size, firstStep) + fastRoom; z.d.w > most {
+				t.Errorf("level %d: %d bytes decompressed for %d, want at most %d", level, z.d.w, size, most)
+			}
+		}
+		for _, sizes := range append(readSizes, []int{4096}, []int{512, 900}) {
+			for _, limit := range []int64{1 << 30, 100, 5000, window + piece, 200000} {
+				z.Reset(src, limit)
+				all := min(int(limit), len(d))
+				for at, edge, i := 0, window+piece, 0; at < all; i++ {
+					size := sizes[i%len(sizes)]
+					n, err := z.Read(make([]byte, size))
+					if want := min(size, min(edge, all)-at); n != want || err != nil {
+						t.Fatalf("level %d, limit %d, at %d: %d bytes of %d, %v; want %d", level, limit, at, n, size, err, want)
+					}
+					if at += n; at == edge {
+						edge += piece
+					}
+				}
+			}
+		}
+	}
+}
