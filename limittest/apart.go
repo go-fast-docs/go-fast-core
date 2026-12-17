@@ -40,7 +40,9 @@ const stopSetting = "gcstoptheworld=1"
 // The other process is the same test binary, with the same environment and
 // as many processors. It ends when this one does, however this one ends, and
 // before the deadline of t (go test -timeout). What it runs is not counted
-// in the coverage of this one.
+// in the coverage of this one, and go test's cache does not see which files
+// and variables it reads: a test that reads files is run with -count=1, or
+// go test can give the result of files that have changed since.
 func Apart(t testing.TB) bool {
 	t.Helper()
 	if stopped(os.Getenv("GODEBUG")) {
