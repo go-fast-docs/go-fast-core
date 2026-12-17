@@ -3,7 +3,6 @@ package picture
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -27,8 +26,9 @@ func TestCutRounds(t *testing.T) {
 	}
 }
 
-// TestPlaceCut: what each crop leaves of a picture of 200 by 100 pixels,
-// what its ID, its size and its Crop say, and which crops are none.
+// TestPlaceCut: a crop of a picture of 200 by 100 pixels is stated in its
+// Crop and not done: its ID and its size are those of the whole picture,
+// in its position; and which crops are none.
 func TestPlaceCut(t *testing.T) {
 	inf, nan := math.Inf(1), math.NaN()
 	for _, c := range []struct {
@@ -40,19 +40,19 @@ func TestPlaceCut(t *testing.T) {
 		state *gofastcore.ImageCrop
 	}{
 		{"none", Cut{}, 0, "a.png", 200, 100, nil},
-		{"each side", Cut{.1, .2, .3, .4}, 0, "a.png-crop20-20-120-40", 120, 40, &gofastcore.ImageCrop{Left: .1, Top: .2, Right: .3, Bottom: .4, Width: 200, Height: 100}},
-		{"then turned", Cut{Left: .5}, Swap | Left, "a.png-crop100-0-100-100-r90", 100, 100, &gofastcore.ImageCrop{Left: .5, Width: 200, Height: 100}},
-		{"size turned", Cut{Top: .5}, Swap | Left, "a.png-crop0-50-200-50-r90", 50, 200, &gofastcore.ImageCrop{Top: .5, Width: 200, Height: 100}},
-		{"to the nearest pixel", Cut{Left: .0125, Right: .0124}, 0, "a.png-crop3-0-195-100", 195, 100, &gofastcore.ImageCrop{Left: .0125, Right: .0124, Width: 200, Height: 100}},
+		{"each side", Cut{.1, .2, .3, .4}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Left: .1, Top: .2, Right: .3, Bottom: .4, Width: 200, Height: 100}},
+		{"then turned", Cut{Left: .5}, Swap | Left, "a.png-r90", 100, 200, &gofastcore.ImageCrop{Left: .5, Width: 200, Height: 100}},
+		{"size turned", Cut{Top: .5}, Swap | Left, "a.png-r90", 100, 200, &gofastcore.ImageCrop{Top: .5, Width: 200, Height: 100}},
+		{"to the nearest pixel", Cut{Left: .0125, Right: .0124}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Left: .0125, Right: .0124, Width: 200, Height: 100}},
 		{"less than half a pixel", Cut{Left: .0024, Top: .0049}, 0, "a.png", 200, 100, nil},
 		{"less than half a pixel, turned", Cut{Left: .0024}, Left, "a.png-m", 200, 100, nil},
 		{"a border", Cut{-.1, -.2, -3, -inf}, 0, "a.png", 200, 100, nil},
-		{"a border and a crop", Cut{-.1, .5, 0, 0}, 0, "a.png-crop0-50-200-50", 200, 50, &gofastcore.ImageCrop{Top: .5, Width: 200, Height: 100}},
+		{"a border and a crop", Cut{-.1, .5, 0, 0}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Top: .5, Width: 200, Height: 100}},
 		{"no numbers", Cut{nan, nan, nan, nan}, 0, "a.png", 200, 100, nil},
 		{"everything", Cut{.6, .7, .4, .3}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Left: .6, Top: .7, Right: .4, Bottom: .3, Width: 200, Height: 100}},
-		{"past the edge", Cut{Right: 12}, Up, "a.png", 200, 100, &gofastcore.ImageCrop{Right: 1, Width: 200, Height: 100}},
+		{"past the edge", Cut{Right: 12}, Up, "a.png-m180", 200, 100, &gofastcore.ImageCrop{Right: 1, Width: 200, Height: 100}},
 		{"beyond all", Cut{Left: inf, Bottom: 1e300}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Left: 1, Bottom: 1, Width: 200, Height: 100}},
-		{"five decimals", Cut{Left: 24211.0 / 65536}, 0, "a.png-crop74-0-126-100", 126, 100, &gofastcore.ImageCrop{Left: .36943, Width: 200, Height: 100}},
+		{"five decimals", Cut{Left: 24211.0 / 65536}, 0, "a.png", 200, 100, &gofastcore.ImageCrop{Left: .36943, Width: 200, Height: 100}},
 	} {
 		img := &gofastcore.Image{ID: "a.png", Width: 200, Height: 100}
 		(&Marks{}).Place(img, "png", c.cut, c.turn)
@@ -66,56 +66,48 @@ func TestPlaceCut(t *testing.T) {
 }
 
 // TestCutOf: for every size and crop Cut.Of says what Marks.Place makes of
-// them, and what it says of no crop and of nothing left.
+// them: the whole picture, no suffix, and the crop stated where it cuts at
+// least half a pixel.
 func TestCutOf(t *testing.T) {
 	sides := []float64{0, -.5, .0024, .004, .01, .1, 1.0 / 3, .5, .51, .995, 1, 7, math.NaN(), math.Inf(1), math.Inf(-1)}
-	var none, nothing, part int
+	var none, stated int
 	for _, size := range [][2]int{{0, 0}, {0, 9}, {9, 0}, {1, 1}, {2, 3}, {7, 5}, {200, 100}, {4032, 3024}} {
 		w, h := size[0], size[1]
 		for i := range len(sides) * len(sides) * len(sides) * len(sides) {
 			n := len(sides)
 			c := Cut{sides[i%n], sides[i/n%n], sides[i/n/n%n], sides[i/n/n/n]}
 			box, crop, suffix := c.Of(w, h)
+			if box != image.Rect(0, 0, w, h) || suffix != "" {
+				t.Fatalf("%v of %v: %v, %q", c, size, box, suffix)
+			}
+			cuts := c.clean() != (Cut{}) && (w == 0 || h == 0 || c.clean().box(w, h) != box)
+			if (crop != nil) != cuts {
+				t.Fatalf("%v of %v: crop %+v", c, size, crop)
+			}
+			if crop == nil {
+				none++
+			} else {
+				stated++
+			}
 			img := &gofastcore.Image{ID: "a.png", Width: w, Height: h}
 			(&Marks{}).Place(img, "png", c, Swap)
-			shownW, shownH := box.Dy(), box.Dx()
-			id := "a.png" + suffix + Swap.Suffix()
-			whole := image.Rect(0, 0, w, h)
-			switch {
-			case crop == nil:
-				none++
-				if box != whole || suffix != "" {
-					t.Fatalf("%v of %v: no crop, %v, %q", c, size, box, suffix)
-				}
-				if box.Empty() {
-					id, shownW, shownH = "a.png", w, h // no size known, so not decoded
-				}
-			case box.Empty():
-				nothing++
-				if suffix != "" {
-					t.Fatalf("%v of %v: nothing left, %q", c, size, suffix)
-				}
-				id, shownW, shownH = "a.png", w, h
-			default:
-				part++
-				if want := fmt.Sprintf("-crop%d-%d-%d-%d", box.Min.X, box.Min.Y, box.Dx(), box.Dy()); suffix != want || !box.In(whole) || box == whole {
-					t.Fatalf("%v of %v: %v, %q", c, size, box, suffix)
-				}
+			id, shownW, shownH := "a.png"+Swap.Suffix(), h, w
+			if box.Empty() {
+				id, shownW, shownH = "a.png", w, h // no size known, so not decoded
 			}
 			if img.ID != id || img.Width != shownW || img.Height != shownH || (img.Crop == nil) != (crop == nil) || crop != nil && *img.Crop != *crop {
-				t.Fatalf("%v of %v: %v, %+v, %q; Place has %s, %d by %d, %+v", c, size, box, crop, suffix, img.ID, img.Width, img.Height, img.Crop)
+				t.Fatalf("%v of %v: %+v; Place has %s, %d by %d, %+v", c, size, crop, img.ID, img.Width, img.Height, img.Crop)
 			}
 		}
 	}
-	if none == 0 || nothing == 0 || part == 0 {
-		t.Errorf("%d not cropped, %d with nothing left, %d cropped", none, nothing, part)
+	if none == 0 || stated == 0 {
+		t.Errorf("%d not cropped, %d cropped", none, stated)
 	}
 }
 
-// TestDeliveryCut: a cropped picture has its own data, once for each
-// crop, also beside the whole one; one that cannot be cropped is given
-// whole, still says what is cut off, and the part says that there is more
-// in its data than the document shows.
+// TestDeliveryCut: a cropped picture is given whole, as it is stored where
+// nothing else is to be done, and its Crop says what the document cuts off;
+// the crop changes neither its ID nor its data.
 func TestDeliveryCut(t *testing.T) {
 	data := pngOf(t, photo(20, 10))
 	marks := &Marks{}
@@ -128,7 +120,7 @@ func TestDeliveryCut(t *testing.T) {
 	part := gofastcore.Part{Blocks: []gofastcore.Block{
 		show("a.png", "png", data, 20, 10, half, 0),
 		show("a.png", "png", data, 20, 10, Cut{}, 0),
-		show("a.png", "png", data, 20, 10, Cut{Right: .50001}, 0), // the same pixels
+		show("a.png", "png", data, 20, 10, Cut{Right: .50001}, 0),
 		show("a.png", "png", data, 20, 10, half, Swap|Left),
 		show("b.png", "png", data[:60], 20, 10, half, Swap|Left),
 		show("c.emf", "", []byte("emf"), 0, 0, half, 0),
@@ -136,12 +128,13 @@ func TestDeliveryCut(t *testing.T) {
 		show("e.png", "png", data, 20, 10, Cut{Left: .5, Right: .5}, 0),
 	}}
 	deliver(context.Background(), &part, marks)
+	stored := map[string][]byte{"a.png": data, "b.png": data[:60], "c.emf": []byte("emf"), "d.gif": []byte("gif"), "e.png": data}
 	for i, want := range []struct {
 		id    string
 		w, h  int
 		bytes int // of the data as it is stored, 0 for other data, -1 for none
 	}{
-		{"a.png-crop0-0-10-10", 10, 10, 0}, {"a.png", 20, 10, len(data)}, {"a.png-crop0-0-10-10", 10, 10, -1}, {"a.png-crop0-0-10-10-r90", 10, 10, 0},
+		{"a.png", 20, 10, len(data)}, {"a.png", 20, 10, -1}, {"a.png", 20, 10, -1}, {"a.png-r90", 10, 20, 0},
 		{"b.png", 20, 10, 60}, {"c.emf", 0, 0, 3}, {"d.gif", 20, 10, 3}, {"e.png", 20, 10, len(data)},
 	} {
 		img := part.Blocks[i].Image
@@ -149,7 +142,8 @@ func TestDeliveryCut(t *testing.T) {
 			t.Errorf("block %d: %s %dx%d, crop %+v; want %+v", i, img.ID, img.Width, img.Height, img.Crop, want)
 		}
 		switch {
-		case want.bytes > 0 && len(img.Data) != want.bytes, want.bytes < 0 && img.Data != nil:
+		case want.bytes > 0 && !bytes.Equal(img.Data, stored[want.id]),
+			want.bytes < 0 && img.Data != nil:
 			t.Errorf("block %d: %d bytes of data, want %d", i, len(img.Data), want.bytes)
 		case want.bytes == 0:
 			got, err := png.Decode(bytes.NewReader(img.Data))
@@ -158,7 +152,7 @@ func TestDeliveryCut(t *testing.T) {
 			}
 		}
 	}
-	if len(part.Warnings) != 1 || !strings.HasPrefix(part.Warnings[0].Message, "the data of 4 images is not as the document shows them; of the first: the document crops it, so that its data holds more than the document shows, and turns or mirrors it, and it is not decoded: png: ") {
+	if len(part.Warnings) != 1 || !strings.HasPrefix(part.Warnings[0].Message, "the data of 1 image is not as the document shows it: the document turns or mirrors it, and it is not decoded: png: ") {
 		t.Errorf("warnings: %v", part.Warnings)
 	}
 }

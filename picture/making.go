@@ -19,7 +19,7 @@ import (
 // document is done in that order, by the one goroutine that calls Part:
 // which block has the data of a picture, and what each counts for against
 // the limits, which is known before it is made. What is left is a function
-// of bytes that nobody changes: to decode a picture, crop and turn it, and
+// of bytes that nobody changes: to decode a picture, turn it, and
 // write it. That is done beside it, and the results are put into the parts
 // in order, before each is handed on. So a document does not depend on how
 // many are made at a time, nor on when each is done.
@@ -149,7 +149,7 @@ func NewDelivery(ctx context.Context, workers int) *Delivery {
 }
 
 // Part goes through the image blocks of a part, after those of the parts
-// before it: it crops and turns the data of those that marks has, takes
+// before it: it turns the data of those that marks has, takes
 // away data that a block before has, and says on the part which data is
 // not the picture as the document shows it.
 //

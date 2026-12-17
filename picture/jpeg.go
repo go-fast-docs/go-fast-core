@@ -116,7 +116,7 @@ func JPEGSegments(data []byte, each func(marker byte, p []byte)) (scan int) {
 //	        each rounded up to whole blocks (8 times the greatest sampling
 //	        factor), times its components
 //	made    the bytes of the pixels made: the components times px for one
-//	        that is only cropped, turned or mirrored (File)
+//	        that is only turned or mirrored (File)
 //	rows    those of a PNG as it is stored, and as it is written in the
 //	        position that has the most, each of which takes its time with
 //	        one pixel in it

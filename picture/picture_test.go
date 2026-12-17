@@ -689,10 +689,19 @@ func TestIDs(t *testing.T) {
 	seen := map[string]string{}
 	for _, n := range slices.Compact(names) {
 		for turn := range Turn(8) {
+			// A crop is stated, not done: it does not change the ID.
+			var uncut string
 			for i, c := range []Cut{{}, {Left: .1, Top: .2, Right: .6, Bottom: .4}, {Left: .1, Top: .2, Right: .6, Bottom: .3}} {
 				img := &gofastcore.Image{ID: n, Width: 10, Height: 10}
 				(&Marks{}).Place(img, "png", c, turn)
 				how := fmt.Sprint(n, " ", turn, " ", i)
+				if i > 0 {
+					if img.ID != uncut {
+						t.Errorf("%s: %s, want %s", how, img.ID, uncut)
+					}
+					continue
+				}
+				uncut = img.ID
 				if was, ok := seen[img.ID]; ok {
 					t.Errorf("%s is %s and %s", img.ID, was, how)
 				}
@@ -833,7 +842,7 @@ func TestInksAsShown(t *testing.T) {
 		}{
 			"shown twice":     {data, make([]Cut, 2), []Turn{0, 0}, "+ ", "", false},
 			"turned, upright": {data, make([]Cut, 3), []Turn{Up, 0, Up}, "-m180+ + -m180", "", false},
-			"cropped away":    {data, []Cut{nothing, {}}, []Turn{Left, 0}, "+ ", "the document crops it and leaves nothing of it", false},
+			"cropped away":    {data, []Cut{nothing, {}}, []Turn{Left, 0}, "-m+ +", "", false}, // a crop is stated, not done
 			"cut short":       {data[:len(data)/2], make([]Cut, 3), []Turn{0, Up, 0}, "+  ", ofInks + ", and it is not decoded: ", true},
 			"turned first":    {data[:len(data)/2], make([]Cut, 3), []Turn{Up, 0, 0}, "+  ", "the document turns or mirrors it, and it is not decoded: ", true},
 			"no marker":       {bare, make([]Cut, 1), []Turn{0}, "+", "", false},

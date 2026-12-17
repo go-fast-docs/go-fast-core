@@ -25,7 +25,8 @@ func (s *inside) Cost() (read, held int64, size int)                  { return 1
 func (s *inside) Pixels(context.Context, []byte) (image.Image, error) { return s.m, s.err }
 
 // TestPlaceSource: the picture inside a file is given as a PNG with an ID
-// of its own, cropped and turned as one that is the file; where it cannot
+// of its own, turned as one that is the file and whole, its Crop stating
+// what the document cuts off; where it cannot
 // be given, the file is, with all that was said of it.
 func TestPlaceSource(t *testing.T) {
 	file := []byte("a drawing")
@@ -45,8 +46,8 @@ func TestPlaceSource(t *testing.T) {
 	}{
 		{"whole", "a.wmf", good, Cut{}, 0, "a.wmf-bitmap", "a.wmf-bitmap", 60, 40, ""},
 		{"turned", "a.wmf", good, Cut{}, Swap | Left, "a.wmf-bitmap-r90", "a.wmf-bitmap-r90", 40, 60, ""},
-		{"cropped", "a.wmf", good, Cut{Left: 0.5}, 0, "a.wmf-bitmap-crop30-0-30-40", "a.wmf-bitmap-crop30-0-30-40", 30, 40, ""},
-		{"nothing left", "a.wmf", good, Cut{Left: 1}, 0, "a.wmf", "a.wmf", 120, 80, "leaves nothing"},
+		{"cropped", "a.wmf", good, Cut{Left: 0.5}, 0, "a.wmf-bitmap", "a.wmf-bitmap", 60, 40, ""},
+		{"all cut off", "a.wmf", good, Cut{Left: 1}, 0, "a.wmf-bitmap", "a.wmf-bitmap", 60, 40, ""},
 		{"a name that is too long", long, good, Cut{}, 0, long, long, 120, 80, "too long"},
 		{"a name that ends so", "a-bitmap", good, Cut{}, 0, "a-bitmap-r0-bitmap", "a-bitmap-r0-bitmap", 60, 40, ""},
 		{"damaged", "a.wmf", &inside{w: 60, h: 40, err: errors.New("no pixels")}, Cut{}, 0, "a.wmf-bitmap", "a.wmf", 120, 80, "no pixels"},
@@ -60,6 +61,9 @@ func TestPlaceSource(t *testing.T) {
 			again := marks.Copy(img)
 			if img.ID != c.shownID {
 				t.Errorf("%s: %q is shown, want %q", c.name, img.ID, c.shownID)
+			}
+			if (img.Crop != nil) != (c.cut != Cut{}) {
+				t.Errorf("%s: crop %+v", c.name, img.Crop)
 			}
 			part := &gofastcore.Part{Blocks: []gofastcore.Block{{Kind: gofastcore.KindImage, Image: img}, {Kind: gofastcore.KindImage, Image: again}}}
 			d := NewDelivery(context.Background(), workers)

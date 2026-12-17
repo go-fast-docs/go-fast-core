@@ -21,8 +21,8 @@ const Quality = 92
 // (MaxPixels, MaxBytes, MaxScans) or on all of a document.
 var ErrLimit = errors.New("decoding it would take more than the limits allow")
 
-// File is a PNG or JPEG file that is to be given cropped or in another
-// position, or a picture inside a file of another kind.
+// File is a PNG or JPEG file that is to be given in another position or
+// colours, or a picture inside a file of another kind.
 type File struct {
 	head
 	data []byte

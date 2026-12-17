@@ -120,7 +120,7 @@ const (
 	// deliver; its block is present without data.
 	WarnImageUnsupportedEncoding = "image.unsupported_encoding"
 	// WarnImageAsStored: the data of an image (ImagesData) is not the
-	// picture as the document shows it: it is cropped, turned or mirrored
+	// picture as the document shows it: it is turned or mirrored
 	// there, or is a JPEG of printing inks (CMYK), and the extractor gives
 	// it as the file stores it, with the ID and the size of that. A PDF can
 	// also give it other colours or a mask, which are then not in the data.
