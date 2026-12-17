@@ -39,16 +39,19 @@ type DecodeBudget struct {
 	pictures *pictureRoom
 }
 
-// pictureWork is how many times the limit on decompressed bytes may be
-// decoded and made for pictures: the pixels of a picture are many times
-// the bytes it is stored in, and each is let go once its file is written.
-const pictureWork = 8
+// PictureWork is how many times the limit on decompressed bytes
+// (Limits.MaxDecodedBytes) the room for making pictures is
+// (DecodeBudget.TakePicture): the pixels of a picture are many times the
+// bytes it is stored in, and each is let go once its file is written. A
+// library that counts for itself what its pictures take uses it too, so
+// that a limit leaves as much room for them in every library.
+const PictureWork = 8
 
 // pictureRoom is what is left for pictures under a limit on decompressed
 // bytes. It is apart from what that leaves the document, and follows from
 // it.
 type pictureRoom struct {
-	work atomic.Int64 // what making pictures counts for: pictureWork times the limit
+	work atomic.Int64 // what making pictures counts for: PictureWork times the limit
 	data atomic.Int64 // the bytes of pictures handed on besides those stored: the limit
 }
 
@@ -57,10 +60,10 @@ func roomFor(limit int64) *pictureRoom {
 	r := &pictureRoom{}
 	limit = max(limit, 0)
 	r.data.Store(limit)
-	if limit > math.MaxInt64/pictureWork {
-		limit = math.MaxInt64 / pictureWork
+	if limit > math.MaxInt64/PictureWork {
+		limit = math.MaxInt64 / PictureWork
 	}
-	r.work.Store(pictureWork * limit)
+	r.work.Store(PictureWork * limit)
 	return r
 }
 
@@ -105,9 +108,9 @@ func (d *DecodeBudget) Take(n int64) bool {
 //
 // What is decoded and made so that pictures are given as their document
 // shows them is counted apart from the bytes the document decompresses,
-// so that no text is lost to a picture: up to 8 times the limit of the
-// outermost document, which that document and all those embedded in it
-// share. What a picture counts for is in package picture (Floor). An
+// so that no text is lost to a picture: up to PictureWork times the limit
+// of the outermost document, which that document and all those embedded in
+// it share. What a picture counts for is in package picture (Floor). An
 // extractor that learns only as it goes what a picture takes takes it in
 // steps, each within PictureLeft.
 func (d *DecodeBudget) TakePicture(held, counts int64) bool {

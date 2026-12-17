@@ -173,6 +173,11 @@ const (
 	// Its path in a tree written apart (Source.Origin.Path) is its
 	// parent's path, a dot and this number.
 	AttrChild = "child"
+	// AttrPicture names the picture a block belongs to that is not the
+	// picture itself: on a NotePictureText, the Image.ID that the file of
+	// the picture has as it is stored ("image3.wmf"). What is made of that
+	// file has an ID that begins so.
+	AttrPicture = "picture"
 	// AttrNotation is the notation of a KindFormula block: one of the
 	// Notation* values.
 	AttrNotation = "notation"
@@ -375,11 +380,23 @@ const (
 	// out unless asked.
 	NoteMIMEPreamble = "mime_preamble"
 	NoteMIMEEpilogue = "mime_epilogue"
+	// NotePictureText is the text that a drawing of Windows (a WMF or EMF
+	// file) draws, a line for each line drawn (package metafile): the
+	// labels of a diagram, the axes of a chart. It follows the picture's
+	// block, or with ImagesNone stands where that would, with the Loc and
+	// the Display reasons of it, and names the picture in
+	// Attrs[AttrPicture]. A drawing shown more than once has it at the
+	// first place only, and at a later one that a renderer can give
+	// without those before. Where the picture stands for an embedded document
+	// that is read (Options.ReadsChild) there is none: the text is in the
+	// document.
+	NotePictureText = "picture_text"
 )
 
 var noteTypeNames = []string{
 	NoteComment, NoteDeletion, NoteSpeaker, NoteField, NoteChoices,
 	NoteAttribute, NoteHeaders, NoteMIMEPreamble, NoteMIMEEpilogue,
+	NotePictureText,
 }
 
 // Location pins a block to its place in the source so that a retrieval hit
@@ -611,7 +628,9 @@ type Image struct {
 	// source gives in another form. Empty when none is known.
 	Src string `json:"src,omitempty"`
 	// Width and Height are in pixels, 0 if unknown: those of the image as
-	// it is shown, where the ID has a position or a crop.
+	// it is shown, where the ID has a position or a crop. For an image of
+	// a web page they are the size that the page gives it, where it gives
+	// one, and 0 otherwise: that can differ from the pixels of Data.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Crop is what the document cuts off the image where it shows it, nil

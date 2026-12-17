@@ -26,7 +26,7 @@
 // and puts the settings back after: it reports the heap a reader needs
 // under the default collector. Its peak, the time a run took and Abort
 // do not move with the settings; what still moves with the collector's
-// timing is told at Measure.
+// timing is told at Measure, and Apart runs a test without it.
 package limittest
 
 import (
@@ -112,9 +112,20 @@ const (
 // settings back when it returns. When several measure at once, the
 // first to begin holds the collector and the last to end puts back the
 // settings the first found; a setting made meanwhile, by anything else,
-// is lost. What holding the settings cannot fix: on many processors a
-// cycle of the collector can end late, and what fn allocates meanwhile
-// counts in the peak.
+// is lost.
+//
+// What holding the settings cannot fix: the collector works beside the
+// program. Everything that fn allocates while a collection runs counts as
+// held until the next one ends, though it was dropped at once, and the next
+// begins when the heap is twice what this one found. So on many processors,
+// where fn allocates gigabytes a second and a collection can end late, the
+// peak moves with how long each collection took. A reader of slides in
+// go-fast-msbin held 80 to 93 MiB on 16 processors (a collector that stops
+// the program while it collects finds no more), and its peak was 156 to 184
+// MiB under that collector and 176 to 302 MiB, from run to run, under the
+// default one. Where a peak that moves comes near Ceiling, let the reader
+// allocate less first: garbage is what moves it. Where that is not enough,
+// run the test with Apart.
 func Measure(fn func()) Usage {
 	holdCollector()
 	defer releaseCollector()

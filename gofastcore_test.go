@@ -1388,3 +1388,31 @@ func TestValidateContinuedInPart(t *testing.T) {
 		}
 	}
 }
+
+// TestReadsChild: an embedded document can be expected to be read where
+// the program says so, and not where none is or the depth ends.
+func TestReadsChild(t *testing.T) {
+	child := func(context.Context, string, string, io.ReaderAt, int64, *Options) (*Document, error) {
+		return nil, nil
+	}
+	reads := func(name, mime string, r io.ReaderAt, size int64) bool {
+		return name == "a.doc" && mime == "application/msword" && r != nil && size == 3
+	}
+	for name, c := range map[string]struct {
+		opts *Options
+		file string
+		want bool
+	}{
+		"nil options": {nil, "a.doc", false},
+		"no child":    {&Options{ChildReads: reads}, "a.doc", false},
+		"not said":    {&Options{Child: child}, "a.doc", false},
+		"read":        {&Options{Child: child, ChildReads: reads}, "a.doc", true},
+		"not read":    {&Options{Child: child, ChildReads: reads}, "a.bin", false},
+		"too deep":    {&Options{Child: child, ChildReads: reads, Depth: DefaultMaxDepth}, "a.doc", false},
+		"deep":        {&Options{Child: child, ChildReads: reads, Depth: DefaultMaxDepth - 1}, "a.doc", true},
+	} {
+		if got := c.opts.ReadsChild(c.file, "application/msword", strings.NewReader("doc"), 3); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

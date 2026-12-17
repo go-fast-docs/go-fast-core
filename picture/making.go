@@ -105,6 +105,11 @@ type given struct {
 	limit         bool
 	id            string
 	width, height int
+	// stated is set where the blocks keep the size that their page gives.
+	stated bool
+	// mime is the media type of the picture as it is stored, "" where
+	// that is the one the block has.
+	mime string
 	// whole is what a block is told that shows all of the picture as it is
 	// stored, where that is of inks: they are not made RGB either.
 	whole *given
@@ -147,6 +152,10 @@ func NewDelivery(ctx context.Context, workers int) *Delivery {
 // before it: it crops and turns the data of those that marks has, takes
 // away data that a block before has, and says on the part which data is
 // not the picture as the document shows it.
+//
+// A library that places its pictures with Marks.PlaceWeb places all those
+// of the document before the first call: a later one can say how the data
+// of a picture that is given here is to be.
 //
 // That is done when hand is called, by the goroutine that calls Part or
 // End and in the order of the parts: in this call, or in a later one where
@@ -296,16 +305,17 @@ func (d *Delivery) start(img *gofastcore.Image, k mark) *job {
 	if o == nil {
 		o = &opened{err: ErrLimit}
 		d.files[k.id] = o
-		// Its bytes are counted before they are looked at.
-		if d.room.TakePicture(0, Floor+int64(len(img.Data))) {
+		// Its bytes are counted before they are looked at: those of a
+		// Source are not.
+		if k.src != nil || d.room.TakePicture(0, Floor+int64(len(img.Data))) {
 			var f *File
-			if f, o.err = Open(img.Data); o.err == nil {
+			if f, o.err = open(img.Data, k.src); o.err == nil {
 				o.head = f.head
 			}
 		}
 	}
 	j := &job{err: o.err}
-	f := &File{o.head, img.Data}
+	f := &File{o.head, img.Data, k.src}
 	if j.err == nil && o.head.bytes != len(img.Data) {
 		j.err = errors.New("a picture of another length than where it was shown first")
 	}
@@ -432,6 +442,10 @@ func (d *Delivery) give(w *waiting, s *shown) {
 	default:
 		img.Data = nil
 	}
+	if k.upright && img.Data != nil {
+		// A copy, one for each picture: the first block has its data.
+		img.Data = Upright(img.Data)
+	}
 	switch {
 	case g.why != "":
 		w.stored.Add(g.why)
@@ -447,7 +461,14 @@ func (d *Delivery) give(w *waiting, s *shown) {
 // store makes img the picture as it is stored, which g is of, and leaves
 // it its data if no block before has that.
 func (d *Delivery) store(img *gofastcore.Image, g *given) {
-	img.ID, img.Width, img.Height = g.id, g.width, g.height
+	if img.ID = g.id; !g.stated {
+		img.Width, img.Height = g.width, g.height
+	} else if img.Src == img.ID {
+		img.Src = "" // the ID is the address again (PlaceWeb)
+	}
+	if g.mime != "" {
+		img.MIME = g.mime
+	}
 	switch {
 	case d.given[img.ID] != nil:
 		img.Data = nil
@@ -473,7 +494,7 @@ func (d *Delivery) made(img *gofastcore.Image, k *mark, j *job) *given {
 	case err == nil:
 		err = ErrLimit
 	}
-	not := given{limit: errors.Is(err, ErrLimit), id: k.id, width: k.width, height: k.height}
+	not := given{limit: errors.Is(err, ErrLimit), id: k.id, mime: k.as, width: k.width, height: k.height, stated: k.stated}
 	not.why = ", and it is not decoded: " + err.Error()
 	g := not
 	if g.why = k.does + not.why; k.inks {

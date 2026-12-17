@@ -103,6 +103,8 @@ func JPEGSegments(data []byte, each func(marker byte, p []byte)) (scan int) {
 //	a JPEG  Floor + file + max(blocks, made) + blocks*(scans-1)/4
 //	a PNG   Floor + 8*file + 16*rows + size*px, size 1 with a table of
 //	        colours, 8 of 16 bits, else 4
+//	a Source  Floor + read + 16*rows + size*px, read and size as
+//	        Source.Cost has them
 //
 //	file    the bytes of the file. They are gone over each time, whatever
 //	        they hold. Those of a PNG can be the codes of a compressor and

@@ -19,6 +19,9 @@
 // A picture shown as it is stored keeps the bytes of its file, which are
 // not looked at: nearly all pictures are such. Only a JPEG of four inks
 // (CMYK) is made RGB all the same.
+//
+// A web page also shows a JPEG turned by its EXIF data, which nothing but
+// Orientation looks at; Marks.PlaceWeb is for its pictures.
 package picture
 
 import "math"

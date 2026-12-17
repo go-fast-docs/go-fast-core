@@ -45,6 +45,35 @@ func (c Cut) box(w, h int) image.Rectangle {
 	return b
 }
 
+// Of returns what Marks.Place makes of c for a picture of w by h pixels,
+// for a library whose pictures do not go through Marks: the pixels that
+// are left, what Image.Crop states, and what goes after the ID of the
+// picture, before its position (Turn.Suffix). Where the name of the picture
+// itself ends as a crop or a position does, its ID is first what
+// Marks.StoredID makes of it: two pictures could have one ID otherwise.
+//
+// Look first at box.Empty(), where there is nothing to crop, then at crop:
+// suffix is "" in both cases below.
+//
+//   - A c that cuts nothing, or less than half a pixel at each side, is
+//     no crop: box is all of the picture, crop is nil and suffix "".
+//   - A c that leaves nothing has an empty box. There is no picture to
+//     give, so suffix is "", and crop states what is cut off all the same.
+//     So it is for a picture whose size is not known, 0.
+func (c Cut) Of(w, h int) (box image.Rectangle, crop *gofastcore.ImageCrop, suffix string) {
+	whole := image.Rect(0, 0, w, h)
+	if c = c.clean(); c == (Cut{}) {
+		return whole, nil, ""
+	}
+	if box = c.box(w, h); w > 0 && h > 0 && box == whole {
+		return whole, nil, ""
+	}
+	if !box.Empty() {
+		suffix = cropSuffix(box)
+	}
+	return box, c.crop(w, h), suffix
+}
+
 // crop returns c as it is stated on an image of w by h pixels.
 func (c Cut) crop(w, h int) *gofastcore.ImageCrop {
 	return &gofastcore.ImageCrop{Left: c.Left, Top: c.Top, Right: c.Right, Bottom: c.Bottom, Width: w, Height: h}
@@ -64,6 +93,10 @@ func cropSuffix(box image.Rectangle) string {
 	return string(b)
 }
 
+// bitmapSuffix is what the ID of a bitmap has after that of the file that
+// holds it (Marks.PlaceSource).
+const bitmapSuffix = "-bitmap"
+
 // asStored is what the ID of a picture has that is shown as it is stored,
 // where the name of the resource itself ends as a crop or a position
 // does: "a.png-r180" is then "a.png-r180-r0", and what "a.png" is turned
@@ -75,15 +108,22 @@ const asStored = "-r0"
 // shown as stored share one, and a name can be of 64 KB.
 const maxID = 256
 
-// storedID returns the ID of a picture shown as it is stored, whose
-// resource is id. Those of one document share a long one.
-func (m *Marks) storedID(id string) string {
+// maxWebID is maxID for a picture of a web page (PlaceWeb), whose name is
+// often an address of the web: go-fast-html gives those up to this length.
+// Equal ones that are turned share one string.
+const maxWebID = 2048
+
+// StoredID returns the ID of a picture shown as it is stored, whose
+// resource is id: what Place makes of it where nothing is cut or turned,
+// for what names the picture beside its block.
+func (m *Marks) StoredID(id string) string {
 	if !endsAsShown(id) {
 		return id
 	}
 	if m == nil || len(id) <= maxID {
 		return id + asStored
 	}
+	// Those of one document share a long one.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.long[id]
@@ -97,9 +137,12 @@ func (m *Marks) storedID(id string) string {
 	return s
 }
 
-// endsAsShown reports whether a name ends in what a crop, a position or
-// asStored adds to an ID.
+// endsAsShown reports whether a name ends in what a bitmap, a crop, a
+// position or asStored adds to an ID.
 func endsAsShown(id string) bool {
+	if strings.HasSuffix(id, bitmapSuffix) {
+		return true
+	}
 	// "-m270" is the longest; nearly every name ends in ".png" or so.
 	for i := len(id) - 1; i >= 0 && i >= len(id)-5; i-- {
 		if c := id[i]; c == '-' {

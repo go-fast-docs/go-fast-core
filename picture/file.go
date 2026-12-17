@@ -22,10 +22,56 @@ const Quality = 92
 var ErrLimit = errors.New("decoding it would take more than the limits allow")
 
 // File is a PNG or JPEG file that is to be given cropped or in another
-// position.
+// position, or a picture inside a file of another kind.
 type File struct {
 	head
 	data []byte
+	src  Source // the picture, where it is not the file
+}
+
+// Source is a picture that a file of another kind holds, such as the
+// bitmap of a metafile, for Marks.PlaceSource. What it says before Pixels
+// is called follows from headers. Its data is written as a PNG.
+type Source interface {
+	// Size is the width and the height of the picture in pixels, both
+	// above zero.
+	Size() (width, height int)
+	// Cost is how many bytes of its file Pixels goes over, the most memory
+	// that it takes, with the pixels it returns, and how many bytes a pixel
+	// of those has: 1 to 4.
+	Cost() (read, held int64, size int)
+	// Pixels returns the picture: an image of package image that the
+	// standard library's PNG encoder writes, with the bounds
+	// (0, 0)-(width, height). file is the
+	// file that holds it, the data of the image it was placed on. It ends
+	// soon after ctx does, with its error, and may be called by several
+	// goroutines at once.
+	Pixels(ctx context.Context, file []byte) (image.Image, error)
+}
+
+// open is Open, or the same for src where that is not nil.
+func open(data []byte, src Source) (*File, error) {
+	if src == nil {
+		return Open(data)
+	}
+	w, h := src.Size()
+	if w <= 0 || h <= 0 {
+		return nil, errors.New("a picture of no size")
+	}
+	if int64(h) > MaxPixels/int64(w) {
+		return nil, ErrLimit
+	}
+	read, held, size := src.Cost()
+	// As for a PNG: what is turned and written beside what Pixels takes.
+	pixels, side := int64(size)*int64(w)*int64(h), int64(max(w, h))
+	f := &File{data: data, src: src}
+	f.width, f.height, f.bytes = w, h, len(data)
+	f.decoded, f.turned, f.written = held, pixels, pixels+8*(int64(size)*side+1)
+	f.counts = Floor + read + 16*(int64(h)+side) + pixels
+	if f.held = f.decoded + f.turned + f.written; f.held > MaxBytes {
+		return nil, ErrLimit
+	}
+	return f, nil
 }
 
 // head is what the header of a file says, for as long as the file itself
@@ -65,7 +111,7 @@ func Open(data []byte) (*File, error) {
 		return nil, err
 	}
 	h.bytes = len(data)
-	return &File{h, data}, nil
+	return &File{head: h, data: data}, nil
 }
 
 func openJPEG(data []byte) (h head, err error) {
@@ -197,7 +243,9 @@ func (f *File) Shown(ctx context.Context, box image.Rectangle, t Turn) (data []b
 		}
 	}()
 	var img image.Image
-	if f.jpeg {
+	if f.src != nil {
+		img, err = f.src.Pixels(ctx, f.data)
+	} else if f.jpeg {
 		// An end is put after it: a JPEG that has all its pixels and no
 		// end is whole.
 		start, rest := []byte(nil), f.data
@@ -230,7 +278,7 @@ func (f *File) Shown(ctx context.Context, box image.Rectangle, t Turn) (data []b
 	if err != nil {
 		return nil, err
 	}
-	if f.gray == gray {
+	if f.src == nil && f.gray == gray {
 		return out.join(pngColoursAt, pngColours(f.data)...), nil
 	}
 	return out.join(0), nil

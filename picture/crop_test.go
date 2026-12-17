@@ -3,6 +3,7 @@ package picture
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -61,6 +62,53 @@ func TestPlaceCut(t *testing.T) {
 		if (img.Crop == nil) != (c.state == nil) || c.state != nil && *img.Crop != *c.state {
 			t.Errorf("%s: crop %+v, want %+v", c.name, img.Crop, c.state)
 		}
+	}
+}
+
+// TestCutOf: for every size and crop Cut.Of says what Marks.Place makes of
+// them, and what it says of no crop and of nothing left.
+func TestCutOf(t *testing.T) {
+	sides := []float64{0, -.5, .0024, .004, .01, .1, 1.0 / 3, .5, .51, .995, 1, 7, math.NaN(), math.Inf(1), math.Inf(-1)}
+	var none, nothing, part int
+	for _, size := range [][2]int{{0, 0}, {0, 9}, {9, 0}, {1, 1}, {2, 3}, {7, 5}, {200, 100}, {4032, 3024}} {
+		w, h := size[0], size[1]
+		for i := range len(sides) * len(sides) * len(sides) * len(sides) {
+			n := len(sides)
+			c := Cut{sides[i%n], sides[i/n%n], sides[i/n/n%n], sides[i/n/n/n]}
+			box, crop, suffix := c.Of(w, h)
+			img := &gofastcore.Image{ID: "a.png", Width: w, Height: h}
+			(&Marks{}).Place(img, "png", c, Swap)
+			shownW, shownH := box.Dy(), box.Dx()
+			id := "a.png" + suffix + Swap.Suffix()
+			whole := image.Rect(0, 0, w, h)
+			switch {
+			case crop == nil:
+				none++
+				if box != whole || suffix != "" {
+					t.Fatalf("%v of %v: no crop, %v, %q", c, size, box, suffix)
+				}
+				if box.Empty() {
+					id, shownW, shownH = "a.png", w, h // no size known, so not decoded
+				}
+			case box.Empty():
+				nothing++
+				if suffix != "" {
+					t.Fatalf("%v of %v: nothing left, %q", c, size, suffix)
+				}
+				id, shownW, shownH = "a.png", w, h
+			default:
+				part++
+				if want := fmt.Sprintf("-crop%d-%d-%d-%d", box.Min.X, box.Min.Y, box.Dx(), box.Dy()); suffix != want || !box.In(whole) || box == whole {
+					t.Fatalf("%v of %v: %v, %q", c, size, box, suffix)
+				}
+			}
+			if img.ID != id || img.Width != shownW || img.Height != shownH || (img.Crop == nil) != (crop == nil) || crop != nil && *img.Crop != *crop {
+				t.Fatalf("%v of %v: %v, %+v, %q; Place has %s, %d by %d, %+v", c, size, box, crop, suffix, img.ID, img.Width, img.Height, img.Crop)
+			}
+		}
+	}
+	if none == 0 || nothing == 0 || part == 0 {
+		t.Errorf("%d not cropped, %d with nothing left, %d cropped", none, nothing, part)
 	}
 }
 
