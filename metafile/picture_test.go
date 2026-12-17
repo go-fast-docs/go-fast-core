@@ -402,7 +402,10 @@ func TestMasksOfColours(t *testing.T) {
 func TestPlace(t *testing.T) {
 	m := scene(60, 40)
 	// The bitmap is the right half of the drawing and all of its height.
-	data := drawing().stretch(m, 24, false, copies, [4]int{0, 0, 60, 40}, 60, 0, 60, 80).bytes()
+	at := func(x, y, w, h int) []byte {
+		return drawing().stretch(m, 24, false, copies, [4]int{0, 0, 60, 40}, x, y, w, h).bytes()
+	}
+	data := at(60, 0, 60, 80)
 	whole := func(mode bool, data []byte, c picture.Cut, turn picture.Turn) (*gofastcore.Image, []gofastcore.Warning) {
 		i := read(t, "place", data)
 		img := &gofastcore.Image{ID: "word/media/image3.emf", MIME: "image/x-emf", Width: 120, Height: 80}
@@ -420,17 +423,23 @@ func TestPlace(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name string
+		data []byte
 		cut  picture.Cut
 		turn picture.Turn
 		id   string
 		want image.Image
 	}{
-		{"whole", picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
-		{"cut beside it", picture.Cut{Left: 0.4}, 0, "word/media/image3.emf-bitmap", m},
-		{"cut into it", picture.Cut{Left: 0.6, Right: 0.1, Bottom: 0.25}, 0, "", m.SubImage(image.Rect(12, 0, 48, 30))},
-		{"turned", picture.Cut{}, picture.Left, "word/media/image3.emf-bitmap-m", turned(m, true, false)},
+		{"whole", data, picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
+		{"cut beside it", data, picture.Cut{Left: 0.4}, 0, "word/media/image3.emf-bitmap", m},
+		{"cut into it", data, picture.Cut{Left: 0.6, Right: 0.1, Bottom: 0.25}, 0, "", m.SubImage(image.Rect(12, 0, 48, 30))},
+		{"turned", data, picture.Cut{}, picture.Left, "word/media/image3.emf-bitmap-m", turned(m, true, false)},
+		// The frame is 120 by 80 units.
+		{"a frame one unit short", at(60, 0, 61, 81), picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
+		{"a frame that begins one unit late", at(-1, -1, 121, 81), picture.Cut{}, 0, "word/media/image3.emf-bitmap", m},
+		{"a frame three pixels short", at(60, 0, 63, 80), picture.Cut{}, 0, "", m.SubImage(image.Rect(0, 0, 57, 40))},
+		{"a frame one unit short, cut", at(60, 0, 61, 80), picture.Cut{Right: 0.1}, 0, "", m.SubImage(image.Rect(0, 0, 47, 40))},
 	} {
-		img, warnings := whole(true, data, c.cut, c.turn)
+		img, warnings := whole(true, c.data, c.cut, c.turn)
 		got, err := png.Decode(bytes.NewReader(img.Data))
 		if err != nil || img.MIME != "image/png" || c.id != "" && img.ID != c.id || len(warnings) != 0 {
 			t.Errorf("%s: %s, %s, %v, %v", c.name, img.ID, img.MIME, err, warnings)
@@ -448,7 +457,7 @@ func TestPlace(t *testing.T) {
 				}
 			}
 		}
-		meta, _ := whole(false, data, c.cut, c.turn)
+		meta, _ := whole(false, c.data, c.cut, c.turn)
 		if meta.ID != img.ID || meta.MIME != img.MIME || meta.Width != img.Width || meta.Height != img.Height {
 			t.Errorf("%s: without data %s %s %dx%d", c.name, meta.ID, meta.MIME, meta.Width, meta.Height)
 		}

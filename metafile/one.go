@@ -272,12 +272,22 @@ func (p *Picture) Size() (width, height int) { return p.width, p.height }
 // Cut returns what is cut off the picture where c is cut off the metafile:
 // a document states a crop of the whole drawing, of which the picture can
 // be a part.
+//
+// A side that the document does not cut, and that reaches past the frame of
+// the metafile by about a pixel, is not cut: programs often state a frame
+// that is a unit short of what is painted, without its last row and column.
 func (p *Picture) Cut(c picture.Cut) picture.Cut {
-	side := func(cut, before, size float64) float64 { return max(cut-before, 0) / size }
+	side := func(cut, before, size float64, pixels int) float64 {
+		part := max(cut-before, 0) / size
+		if cut == 0 && part*float64(pixels) < 1.1 {
+			return 0
+		}
+		return part
+	}
 	w, h := p.where.w(), p.where.h()
 	return picture.Cut{
-		Left: side(c.Left, p.where.x0, w), Top: side(c.Top, p.where.y0, h),
-		Right: side(c.Right, 1-p.where.x1, w), Bottom: side(c.Bottom, 1-p.where.y1, h),
+		Left: side(c.Left, p.where.x0, w, p.width), Top: side(c.Top, p.where.y0, h, p.height),
+		Right: side(c.Right, 1-p.where.x1, w, p.width), Bottom: side(c.Bottom, 1-p.where.y1, h, p.height),
 	}
 }
 
