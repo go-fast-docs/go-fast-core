@@ -118,6 +118,7 @@ func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mar
 		k.does = "the document turns or mirrors it"
 	}
 	switch {
+	case k.why != "": // the library has said why
 	case format != "png" && format != "jpeg" && !k.inks:
 		k.why, k.mime = ", and its format is not decoded here", img.MIME
 	case k.box.Empty():
@@ -136,11 +137,17 @@ func (m *Marks) place(img *gofastcore.Image, format string, c Cut, t Turn, k mar
 
 // Stored is what a picture says of itself before its pixels, for PlaceWeb:
 // what Format returns, "" where its header cannot be read, its size in
-// pixels, and for a JPEG or PNG its Orientation.
+// pixels, and for a JPEG or PNG its Orientation. With Kept, a picture that
+// Orientation turns is given as it is stored, and Kept says why.
 type Stored struct {
 	Format        string
 	Width, Height int
 	Orientation   Turn
+	// Kept says why a picture that Orientation turns is given as it is
+	// stored all the same, where the library knows the reason: a clause
+	// that follows "the document turns or mirrors it, and ", such as "what
+	// stands before its pixels is more than 4 MiB". It is "" otherwise.
+	Kept string
 }
 
 // PlaceWeb is Place for a picture that a web page shows and that is in the
@@ -162,7 +169,9 @@ type Stored struct {
 // All the pictures of a document are placed before Delivery goes through
 // its first part: where one block turns a picture that cannot be decoded,
 // and another shows it untouched, both have the picture as it is stored,
-// with one ID and so one data, which is then Upright for both.
+// with one ID and so one data, which is then Upright for both. With Kept,
+// a picture that is turned keeps its ID, its size and its data as they are
+// stored, and the warning image.as_stored gives that reason.
 func (m *Marks) PlaceWeb(img *gofastcore.Image, s Stored, untouched bool) {
 	if img.ID == "" {
 		return
@@ -171,10 +180,15 @@ func (m *Marks) PlaceWeb(img *gofastcore.Image, s Stored, untouched bool) {
 	if k.upright {
 		s.Orientation = 0 // Delivery sets it in the data, once for all blocks
 	}
+	format := s.Format
+	if s.Kept != "" && !k.upright {
+		k.why = ", and " + s.Kept
+		format = ""
+	}
 	id, address := img.ID, img.Address()
 	width, height := img.Width, img.Height
 	img.Width, img.Height = s.Width, s.Height
-	m.place(img, s.Format, Cut{}, s.Orientation, k, maxWebID)
+	m.place(img, format, Cut{}, s.Orientation, k, maxWebID)
 	img.Width, img.Height = width, height
 	if len(img.ID) > maxID && img.ID != id {
 		img.ID = m.shared(img.ID)
