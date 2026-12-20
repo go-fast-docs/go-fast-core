@@ -976,6 +976,26 @@ func TestTextBudget(t *testing.T) {
 	}
 }
 
+// Text that is held before it is given is bounded by the limit, apart from
+// what is taken.
+func TestTextBudgetHold(t *testing.T) {
+	var none *TextBudget
+	if !none.Hold(1<<30) || none.HeldOver() {
+		t.Error("a nil budget has no limit")
+	}
+	_, b := WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
+	b.Take(90)
+	if !b.Hold(60) || !b.Hold(40) || !b.Hold(0) || b.HeldOver() || b.Left() != 10 {
+		t.Errorf("100 of 100 are held: over %v, left %d", b.HeldOver(), b.Left())
+	}
+	if b.Hold(1) || !b.HeldOver() || b.Spent() {
+		t.Errorf("101 of 100: over %v, spent %v", b.HeldOver(), b.Spent())
+	}
+	if b.Reset(); b.HeldOver() || !b.Hold(90) || b.Hold(20) || !b.Hold(10) || !b.HeldOver() {
+		t.Error("what does not fit is not counted")
+	}
+}
+
 // The default limit on text grows with the size of the input: 256 MiB and
 // 8 times its bytes. A limit the caller sets is used as given.
 func TestTextLimit(t *testing.T) {

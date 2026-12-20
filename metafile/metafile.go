@@ -64,6 +64,11 @@ type Info struct {
 	// the icon. Text is then the label, a name of the file or of its kind.
 	// The view of a document that shows embedded files as icons is none.
 	Icon bool
+	// Over says that it draws text that was let go, as the document holds
+	// as much of such text already as it may have text
+	// (gofastcore.TextBudget.Hold). Text is then empty; Place gives an empty
+	// note, which Texts.Part leaves out and says so.
+	Over bool
 	// PlusOnly says that it is drawn with records of EMF+ alone, which
 	// are not read, and Damaged that its records end before its end.
 	PlusOnly, Damaged bool
@@ -71,7 +76,8 @@ type Info struct {
 
 // Read plays the records of a metafile. Its work and its memory are in step
 // with the size of data. The error is ErrFormat, or that of ctx, which ends
-// it soon.
+// it soon. The text is held against the text budget that ctx carries
+// (Info.Over).
 func Read(ctx context.Context, data []byte) (*Info, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -94,7 +100,11 @@ func Read(ctx context.Context, data []byte) (*Info, error) {
 	if info.PlusOnly {
 		return info, nil
 	}
-	info.Text = strings.Clone(strings.TrimSuffix(l.out.String(), "\n"))
+	if text := strings.TrimSuffix(l.out.String(), "\n"); gofastcore.TextBudgetFrom(ctx).Hold(len(text)) {
+		info.Text = strings.Clone(text)
+	} else {
+		info.Over = true
+	}
 	info.Left, info.Unreadable = l.left, l.unread
 	if !p.damaged && !p.lost {
 		info.Picture = o.picture(p.whole)
@@ -141,7 +151,7 @@ func (i *Info) Place(marks *picture.Marks, b *gofastcore.Block, id string, c pic
 			marks.PlaceSource(b.Image, i.Picture, i.Picture.Cut(c), t)
 		}
 	}
-	if i == nil || i.Text == "" {
+	if i == nil || i.Text == "" && !i.Over {
 		return gofastcore.Block{}, false
 	}
 	attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NotePictureText}
@@ -316,8 +326,9 @@ func (p spot) shownWith(q spot) bool {
 //
 // Each note that stays takes BlockCost and its bytes from the text that the
 // document may hold, the TextBudget that ctx carries. One for which there
-// is too little is left out, with those after it, and the part has the
-// warning limit.exceeded; Part then returns false.
+// is too little is left out, with those after it, and so is one whose text
+// was let go (Info.Over); the part has the warning limit.exceeded, and Part
+// then returns false.
 //
 // It is called for each part in the order of the document, before
 // picture.Delivery.Part and Part.Finish, and by one goroutine. Where parts
@@ -326,7 +337,9 @@ func (p spot) shownWith(q spot) bool {
 // does what it does where a part met the limit: it reads the parts again
 // one after another, with the budget given back, calls Part with new Texts
 // for each, those it has handed on among them, and the notes end at the
-// same place whatever the number of workers.
+// same place whatever the number of workers. It does so too where the budget
+// says that text was let go (TextBudget.HeldOver): of which metafile depends
+// on how the parts were read.
 func (t *Texts) Part(ctx context.Context, part *gofastcore.Part) bool {
 	room, left := gofastcore.TextBudgetFrom(ctx), 0
 	drop := func(b *gofastcore.Block) bool {
@@ -340,6 +353,9 @@ func (t *Texts) Part(ctx context.Context, part *gofastcore.Part) bool {
 		}
 		if id != "" && slices.ContainsFunc(t.given[id], func(p spot) bool { return p.shownWith(at) }) {
 			return true
+		}
+		if b.Text == "" {
+			room.Exhaust()
 		}
 		if !room.Take(gofastcore.BlockCost + len(b.Text)) {
 			left++

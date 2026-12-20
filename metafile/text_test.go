@@ -402,3 +402,55 @@ func TestNotesTake(t *testing.T) {
 		t.Errorf("%v", part.Warnings)
 	}
 }
+
+// TestHeld: the metafiles of a document hold no more text than the document
+// may have, however many are read before their notes are settled, and what is
+// let go is said.
+func TestHeld(t *testing.T) {
+	const files, letters, limit = 50, 10_000, 100_000
+	ctx, room := gofastcore.WithTextBudgetFor(context.Background(), gofastcore.Limits{MaxTextBytes: limit}, 0)
+	var f Files
+	part, held, over := &gofastcore.Part{}, 0, 0
+	for n := range files {
+		id := strconv.Itoa(n)
+		i, err := f.Read(ctx, id, func() ([]byte, error) {
+			return drawing().font(1, -20, 0, 0, "Arial").text(0, 0, varied(n, letters), nil).bytes(), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if held += len(i.Text); i.Over {
+			over++
+		}
+		if i.Over != (i.Text == "") || i.Left != 0 {
+			t.Errorf("%d: over %v with %d bytes of text, %d left", n, i.Over, len(i.Text), i.Left)
+		}
+		b := gofastcore.Block{Kind: gofastcore.KindImage}
+		note, ok := i.Place(nil, &b, id, picture.Cut{}, 0)
+		if !ok {
+			t.Fatalf("%d: no note", n)
+		}
+		part.Blocks = append(part.Blocks, b, note)
+	}
+	if held > limit || held < limit-2*letters || over == 0 || !room.HeldOver() {
+		t.Errorf("%d bytes held of at most %d, %d let go", held, limit, over)
+	}
+	if (&Texts{}).Part(ctx, part) || !room.Spent() {
+		t.Error("the part has all its text")
+	}
+	given := len(part.Blocks) - files
+	if want := gofastcore.TextLimitMessage("the text of " + strconv.Itoa(files-given) + " drawings (WMF or EMF) is left out"); given == 0 || len(part.Warnings) != 1 || part.Warnings[0].Message != want {
+		t.Errorf("%d notes, %v", given, part.Warnings)
+	}
+	for _, b := range part.Blocks {
+		if b.Kind == gofastcore.KindNote && b.Text == "" {
+			t.Error("an empty note is left")
+		}
+	}
+	// One text let go is the end of them all.
+	part = &gofastcore.Part{Blocks: []gofastcore.Block{{Kind: gofastcore.KindNote, Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NotePictureText, gofastcore.AttrPicture: "a"}},
+		{Kind: gofastcore.KindNote, Text: "label", Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NotePictureText, gofastcore.AttrPicture: "b"}}}}
+	if room.Reset(); (&Texts{}).Part(ctx, part) || len(part.Blocks) != 0 {
+		t.Errorf("%d blocks after one that was let go", len(part.Blocks))
+	}
+}

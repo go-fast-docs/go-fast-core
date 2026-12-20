@@ -44,6 +44,9 @@ type TextBudget struct {
 	limit  int64
 	parent *TextBudget
 	closed atomic.Bool
+	// held is the text that Hold has noted, and over that some did not fit.
+	held atomic.Int64
+	over atomic.Bool
 }
 
 type textBudgetKey struct{}
@@ -141,12 +144,39 @@ func (b *TextBudget) Return(n int64) {
 // Reset gives back everything taken, for an extractor that reads the
 // document again from the start (as one that reads parts side by side
 // may, to cut the document at the same place whatever the number of
-// workers).
+// workers). What Hold noted is forgotten too.
 func (b *TextBudget) Reset() {
 	if b != nil {
 		b.left.Store(b.limit)
+		b.held.Store(0)
+		b.over.Store(false)
 	}
 }
+
+// Hold notes n bytes of text that an extractor keeps before it is known
+// whether, and at which place, the document gives it: the text drawn in a
+// picture (package metafile), which is taken from the budget where it is
+// given. It reports whether all the text so noted is within the limit of
+// the document; what is not is to be let go, and is not noted. So a
+// document holds no more than its limit of text that it has not yet taken.
+// It takes nothing from the budget.
+func (b *TextBudget) Hold(n int) bool {
+	if b == nil || n <= 0 {
+		return true
+	}
+	if b.held.Add(int64(n)) > b.limit {
+		b.held.Add(-int64(n))
+		b.over.Store(true)
+		return false
+	}
+	return true
+}
+
+// HeldOver reports whether Hold has reported false. What was let go then
+// depends on the order in which the parts were read, so an extractor that
+// read them side by side reads them again in their order, as one that met
+// the limit does.
+func (b *TextBudget) HeldOver() bool { return b != nil && b.over.Load() }
 
 // Close ends the reading: what the document took is taken from the
 // budget of the document it is embedded in, if there is one. Later calls
