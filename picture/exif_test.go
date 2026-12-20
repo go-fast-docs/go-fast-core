@@ -431,7 +431,7 @@ func TestPlaceWebBoth(t *testing.T) {
 					var img [4]*gofastcore.Image
 					for i := range img {
 						img[i] = &gofastcore.Image{ID: "a", Width: i, Data: data}
-						marks.PlaceWeb(img[i], Stored{format, cfg.Width, cfg.Height, orientation(data)}, (i%2 == 0) == first)
+						marks.PlaceWeb(img[i], Stored{Format: format, Width: cfg.Width, Height: cfg.Height, Orientation: orientation(data)}, (i%2 == 0) == first)
 						p := &doc[i*parts/len(img)]
 						p.Blocks = append(p.Blocks, gofastcore.Block{Kind: gofastcore.KindImage, Image: img[i]})
 					}
@@ -489,7 +489,7 @@ func TestPlaceWebNoData(t *testing.T) {
 			img[0], img[1] = img[1], img[0]
 		}
 		for _, im := range img {
-			marks.PlaceWeb(im, Stored{"jpeg", 64, 32, Swap | Left}, im.Data == nil)
+			marks.PlaceWeb(im, Stored{Format: "jpeg", Width: 64, Height: 32, Orientation: Swap | Left}, im.Data == nil)
 			doc[0].Blocks = append(doc[0].Blocks, gofastcore.Block{Kind: gofastcore.KindImage, Image: im})
 		}
 		deliverAll(doc, marks)
@@ -521,7 +521,7 @@ func TestPlaceWebCopies(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	for range 300 {
 		img := &gofastcore.Image{ID: "a.jpg", Data: data}
-		marks.PlaceWeb(img, Stored{"jpeg", 64, 32, Swap | Left}, true)
+		marks.PlaceWeb(img, Stored{Format: "jpeg", Width: 64, Height: 32, Orientation: Swap | Left}, true)
 		part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindImage, Image: img})
 	}
 	deliver(context.Background(), &part, marks)
@@ -543,7 +543,7 @@ func TestPlaceWebLong(t *testing.T) {
 		marks, part := &Marks{}, gofastcore.Part{}
 		for range 2 {
 			img := &gofastcore.Image{ID: id, Data: data}
-			marks.PlaceWeb(img, Stored{"jpeg", 64, 32, Swap | Left}, false)
+			marks.PlaceWeb(img, Stored{Format: "jpeg", Width: 64, Height: 32, Orientation: Swap | Left}, false)
 			part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindImage, Image: img})
 		}
 		deliver(context.Background(), &part, marks)
@@ -565,5 +565,45 @@ func TestPlaceWebStored(t *testing.T) {
 	deliver(context.Background(), &part, marks)
 	if len(img.Data) != len(turned) || orientation(img.Data) != 0 || orientation(turned) != Swap|Left || len(part.Warnings) != 0 {
 		t.Errorf("%d bytes of %d, %q, %v", len(img.Data), len(turned), orientation(img.Data).Suffix(), part.Warnings)
+	}
+}
+
+// TestPlaceWebKept: a library that knows why a turned picture of a web page
+// is given as it is stored says so, and the warning image.as_stored gives
+// that reason, where it said that the format is not decoded.
+func TestPlaceWebKept(t *testing.T) {
+	const kept = "what stands before its pixels is more than 4 MiB"
+	turned := with(jpegOf(t, corners(64, 32)), oriented(6))
+	turn := orientation(turned)
+	place := func(id string, s Stored, untouched bool) (img *gofastcore.Image, part *gofastcore.Part) {
+		marks := &Marks{}
+		img = &gofastcore.Image{ID: id, MIME: "image/jpeg", Data: turned}
+		marks.PlaceWeb(img, s, untouched)
+		part = &gofastcore.Part{Blocks: []gofastcore.Block{{Kind: gofastcore.KindImage, Image: img}}}
+		deliver(context.Background(), part, marks)
+		return img, part
+	}
+	const want = "the data of 1 image is not as the document shows it: the document turns or mirrors it, and " + kept
+	keptImg, keptPart := place("a.jpg", Stored{Orientation: turn, Kept: kept}, false)
+	plainImg, _ := place("a.jpg", Stored{Orientation: turn}, false)
+	if keptImg.ID != plainImg.ID || keptImg.Width != plainImg.Width || keptImg.Height != plainImg.Height || keptImg.Src != plainImg.Src || !bytes.Equal(keptImg.Data, plainImg.Data) {
+		t.Errorf("kept %q, %d by %d, %q, %d bytes; without %q, %d by %d, %q, %d bytes",
+			keptImg.ID, keptImg.Width, keptImg.Height, keptImg.Src, len(keptImg.Data),
+			plainImg.ID, plainImg.Width, plainImg.Height, plainImg.Src, len(plainImg.Data))
+	}
+	if len(keptPart.Warnings) != 1 || keptPart.Warnings[0].Code != gofastcore.WarnImageAsStored || keptPart.Warnings[0].Message != want {
+		t.Errorf("%v", keptPart.Warnings)
+	}
+	_, addrPart := place("https://example.com/a.jpg", Stored{Orientation: turn, Kept: kept}, false)
+	if len(addrPart.Warnings) != 1 || addrPart.Warnings[0].Message != want {
+		t.Errorf("%v", addrPart.Warnings)
+	}
+	_, untouchedPart := place("a.jpg", Stored{Orientation: turn, Kept: kept}, true)
+	if len(untouchedPart.Warnings) != 0 {
+		t.Errorf("%v", untouchedPart.Warnings)
+	}
+	zeroImg, zeroPart := place("a.jpg", Stored{Kept: kept}, false)
+	if len(zeroPart.Warnings) != 0 || zeroImg.ID != "a.jpg" {
+		t.Errorf("%q, %v", zeroImg.ID, zeroPart.Warnings)
 	}
 }
