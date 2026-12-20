@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.12.1 (2026-12-20)
+
+- `picture.Stored.Kept`: a library that knows why a turned picture of a web page is given as it is stored says so, and the warning `image.as_stored` gives that reason, where it said that the format is not decoded. go-fast-html states it for a picture whose pixels begin more than 4 MiB into it. New `TestPlaceWebKept`.
+- **The text that the drawings of a document hold before their notes are settled is bounded by `Limits.MaxTextBytes`.** A library reads each WMF or EMF drawing where it meets it and settles its note of type `picture_text` at the end of the part; 200 drawings of 3.6 MB held 195 MiB of text meanwhile. New `TextBudget.Hold` notes text that is kept before it is taken, and reports false for what goes past the limit of the document, which `metafile.Read` then lets go: new `metafile.Info.Over`. `Texts.Part` leaves the note of such a drawing out, with those after it, and says `limit.exceeded`. New `TextBudget.HeldOver` says that text was let go, for an extractor that reads parts side by side to read them again in their order, as it does where a part met the limit. No document within its limit changes.
+  - New `TestTextBudgetHold` and `TestHeld` of `metafile`.
+
 ## v0.12.0 (2026-12-17)
 
 - **The orientation in the EXIF data of a JPEG or PNG, for the libraries whose documents browsers show** (README, Images).
