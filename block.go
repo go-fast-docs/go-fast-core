@@ -197,6 +197,14 @@ const (
 	// (WarnPartImageText). An image without it that has no data has none
 	// for another reason: an earlier block has it, or a warning says why.
 	AttrNoData = "no_data"
+	// AttrLayers is set on an image that the library made of several
+	// images of the page that lie on one another and are one picture
+	// only together (a scanned page stored as its paper and, over it, its
+	// ink through masks): how many images it was made of, in decimal
+	// ("3"). Its Image.ID is theirs, in the order they are painted, joined
+	// by "+" ("obj-38+obj-39+obj-41"), and none of them has a block of
+	// its own.
+	AttrLayers = "layers"
 )
 
 // The values of Attrs[AttrStored], Attrs[AttrNoteType] and Attrs[AttrRole]
