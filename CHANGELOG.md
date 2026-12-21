@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.12.2 (2026-12-21)
+
+- **New `Attrs["layers"]` (`AttrLayers`) on an image made of several images of a page that lie on one another**: how many it was made of; its ID is theirs joined by `+`. go-fast-pdf sets it for scanned pages stored in layers. No change to the schema version: `attrs` is a map of strings.
+
 ## v0.12.1 (2026-12-20)
 
 - `picture.Stored.Kept`: a library that knows why a turned picture of a web page is given as it is stored says so, and the warning `image.as_stored` gives that reason, where it said that the format is not decoded. go-fast-html states it for a picture whose pixels begin more than 4 MiB into it. New `TestPlaceWebKept`.
