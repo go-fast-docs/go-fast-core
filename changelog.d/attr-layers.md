@@ -1,0 +1,1 @@
+- **New `Attrs["layers"]` (`AttrLayers`) on an image made of several images of a page that lie on one another**: how many it was made of; its ID is theirs joined by `+`. go-fast-pdf sets it for scanned pages stored in layers. No change to the schema version: `attrs` is a map of strings.

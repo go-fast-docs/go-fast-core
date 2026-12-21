@@ -271,6 +271,8 @@ err = folder.Document(imagefile.Options{Link: link}).Save(doc) // Src in place o
 
 Neither says whether the text is right. With `ImagesData` a caller who wants the text alone can have the pictures of such pages held back, by a setting of the library that reads the format (`SkipScanImages`, flag `-skip-scan-images`, off by default). A picture held back is still listed, with its place and size, and has `Attrs["no_data"]` (`AttrNoData`): the code of the warning the setting goes by, `part.image_text`. What is in the picture alone, such as a figure, an equation or a signature, is then not in the output. Where the same picture (one `ID`) is also on a page that is not held back, the first block there has the data.
 
+**A scanned page stored in layers.** Some scanners store a page as a picture of the paper and, over it, its letters as pictures of ink seen through masks; none of them alone is the page. A library that puts them together gives one picture, whose `Attrs["layers"]` (`AttrLayers`) says how many images it was made of and whose ID is theirs joined by `+`.
+
 ## Warnings
 
 A warning is a fact about what happened. It never recommends an action.
