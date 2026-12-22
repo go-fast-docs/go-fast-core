@@ -43,7 +43,8 @@ func SVG(ctx context.Context, data []byte) (svg []byte, exact bool, err error) {
 		return nil, false, err
 	}
 	most := min(64<<10+16*min(len(data), 4<<20), 64<<20)
-	s := &sketch{most: most, room: 4<<20 + 64*int64(len(data)), exact: true, patterns: map[pattern]int{}, clipped: map[clipping]int{}}
+	s := &sketch{most: most, room: 4<<20 + 64*int64(len(data)), exact: true, patterns: map[pattern]int{}, clipped: map[clipping]int{},
+		png: png.Encoder{CompressionLevel: png.BestSpeed, BufferPool: new(encoders)}}
 	p := newPlayer(ctx, data, s)
 	p.sketch, s.player = s, p
 	switch {
@@ -154,6 +155,7 @@ type sketch struct {
 	out     bytes.Buffer
 	most    int
 	room    int64 // pixels of bitmaps that may still be written
+	png     png.Encoder
 	painted int
 	inch    int // units to an inch, of a WMF file that says it
 	exact   bool
@@ -758,9 +760,21 @@ func (s *sketch) bitmap(p *bitmap) {
 	}
 	s.out.WriteString(` href="data:image/png;base64,`)
 	e := base64.NewEncoder(base64.StdEncoding, &s.out)
-	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(e, m); err != nil {
+	if err := s.png.Encode(e, m); err != nil {
 		s.exact = false
 	}
 	e.Close()
 	s.out.WriteString(`"/>`)
 }
+
+// encoders keeps the working memory of the PNG writer from one bitmap to the
+// next: it is a great deal more than a small bitmap is.
+type encoders struct{ kept *png.EncoderBuffer }
+
+func (e *encoders) Get() *png.EncoderBuffer {
+	b := e.kept
+	e.kept = nil
+	return b
+}
+
+func (e *encoders) Put(b *png.EncoderBuffer) { e.kept = b }
