@@ -31,8 +31,11 @@ type HTMLRenderer struct {
 
 	pick Renderer // chooses the blocks (skip)
 	cur  *Part
-	seq  int // of the part being written, counted over the document
-	in   int // the seq of the section open, 0 for none
+	// sheet has the name of the sheet being written until its first
+	// block is.
+	sheet sheetName
+	seq   int // of the part being written, counted over the document
+	in    int // the seq of the section open, 0 for none
 	// due are the parts not written yet: each gets its section when a block
 	// of it, or of a later part, is written that does not continue the one
 	// before. The seq of due[i] is dueFrom + i.
@@ -306,6 +309,7 @@ func (r *HTMLRenderer) child(d *Document, path string, depth int) {
 	}
 	r.w.WriteString(">\n")
 	r.marker(childLabel(d, path, ""))
+	r.sheet = sheetName{}
 	for i := range d.Parts {
 		r.part(&d.Parts[i])
 	}
@@ -331,6 +335,7 @@ func (r *HTMLRenderer) part(p *Part) {
 		return
 	}
 	r.cur, r.pick.inStored = p, h.stored
+	r.sheet.start(p)
 	for i := range p.Blocks {
 		r.block(&p.Blocks[i])
 	}
@@ -455,6 +460,11 @@ func (r *HTMLRenderer) block(b *Block) {
 	}
 	if r.pick.skip(shown) {
 		return
+	}
+	if !r.flushing {
+		if h, ok := r.sheet.heading(b); ok {
+			r.block(&h)
+		}
 	}
 	if b.Kind == KindFootnote && !r.flushing && (len(r.held) > 0 || r.prev != KindInvalid && r.prev != KindFootnote) {
 		h := heldHTML{b: *b, part: *r.cur, seq: r.seq, stored: r.pick.inStored}

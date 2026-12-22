@@ -868,12 +868,12 @@ func TestContinuedTablesAreJoined(t *testing.T) {
 	if err := d.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "Region\tTotal\nNorth\t10\nSouth\t20\nEast\t30\n\nA note between.\n\n" +
+	wantText := "Data\n\nRegion\tTotal\nNorth\t10\nSouth\t20\nEast\t30\n\nA note between.\n\n" +
 		"not\tjoined: a paragraph came between\n\nthree\tcolumns\there\nWest\t40\tover the part boundary\n"
 	if got := d.Text(); got != wantText {
 		t.Errorf("Text() = %q, want %q", got, wantText)
 	}
-	wantMD := "| Region | Total |\n| --- | --- |\n| North | 10 |\n| South | 20 |\n| East | 30 |\n\nA note between.\n\n" +
+	wantMD := "## Data\n\n| Region | Total |\n| --- | --- |\n| North | 10 |\n| South | 20 |\n| East | 30 |\n\nA note between.\n\n" +
 		"|  |  |\n| --- | --- |\n| not | joined: a paragraph came between |\n\n" +
 		"|  |  |  |\n| --- | --- | --- |\n| three | columns | here |\n| West | 40 | over the part boundary |\n"
 	if got := d.Markdown(); got != wantMD {

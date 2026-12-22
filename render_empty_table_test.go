@@ -22,10 +22,10 @@ func TestEmptyTableNotRendered(t *testing.T) {
 	if err := doc.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := doc.Text(); got != "before\n\nafter\n" {
+	if got := doc.Text(); got != "S\n\nbefore\n\nafter\n" {
 		t.Errorf("text %q", got)
 	}
-	if got := doc.Markdown(); got != "before\n\nafter\n" {
+	if got := doc.Markdown(); got != "## S\n\nbefore\n\nafter\n" {
 		t.Errorf("markdown %q", got)
 	}
 	var sb strings.Builder
@@ -37,7 +37,7 @@ func TestEmptyTableNotRendered(t *testing.T) {
 	}
 	// White space alone is text.
 	doc.Parts[0].Blocks[1].Table.Rows[1][0] = " "
-	if got := doc.Text(); got != "before\n\n\t\n \t\n\nafter\n" {
+	if got := doc.Text(); got != "S\n\nbefore\n\n\t\n \t\n\nafter\n" {
 		t.Errorf("table of a space %q", got)
 	}
 }
