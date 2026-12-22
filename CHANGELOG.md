@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.14.0 (2026-12-22)
+
+- **A document can be written as HTML**: `Document.HTML`, `WriteHTML`, and `NewHTMLRenderer`, a `PartWriter`. A page has what the
+  Markdown has with the same options, and what Markdown cannot say: merged cells, underlining, the numbers of a list, the
+  places that links lead to, and with `LocMarkers` the place of each block in the source as data attributes. All text is
+  escaped, no script runs, and nothing is loaded from another host (README, HTML).
+  - New `RenderOptions.Fragment` and the shared flag `-fragment`: one `<article>` in place of a page.
+  - New `HTMLStream`, for a command that writes several documents to one output: one page.
+  - `RenderFlags.Spans("html")` is on unless `-spans=false` is given, and `imagefile` saves the pictures of a page as it does for
+    Markdown.
+  - Checked on 1,067 files of 14 formats: every page is well formed. Reading 800 PDF and DOC files and writing HTML takes
+    1.02 s of processor time, Markdown 1.01 s.
+- **Drawings of Windows (WMF, EMF) can be written as SVG**, which browsers show: `metafile.SVG`, with lines, areas, curves, hatches,
+  text, clipping and bitmaps. `imagefile` uses it for a web page: `Options.Drawings` saves the SVG beside the file as it is
+  stored, and `Drawings` does it for pictures that are in the page itself. `-format html` does the one with `-images files` and the other
+  with `-images data`.
+  - Checked on 1,416 drawings from Office files: 1,401 are written, 1,308 of them with nothing missing or painted otherwise. The other
+    15 paint nothing that can be written. All take 1.4 s together.
+  - The size of the SVG and the work are in step with the size of the metafile.
+- `metafile`: a WMF file that sets its window again after it scaled its viewport keeps its size.
+
 ## v0.13.0 (2026-12-22)
 
 - **JPEGs are written by a writer of this package, `picture.WriteJPEG`, in less than half the time that `image/jpeg` takes:**
