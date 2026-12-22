@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 )
 
-// RenderOptions controls Markdown and plain-text output. The zero value
-// is the default.
+// RenderOptions controls Markdown, HTML and plain-text output. The zero
+// value is the default.
 type RenderOptions struct {
 	// Furniture includes running headers and footers, which are dropped
 	// by default.
@@ -65,6 +65,9 @@ type RenderOptions struct {
 	// deep are not rendered: no extractor nests them so deep, and the
 	// bound stops a tree built by hand with a cycle in it.
 	Children bool
+	// Fragment writes HTML without the page around it: one <article>, to
+	// put into another page. It is for HTML alone.
+	Fragment bool
 }
 
 // Markdown renders the document (not its children) as Markdown with

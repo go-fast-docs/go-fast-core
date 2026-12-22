@@ -189,7 +189,7 @@ text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
 
 ### Inline Markdown
 
-`Markdown()` writes what `Options.Spans` gave, and a command turns the option on for Markdown unless `-spans=false` is given. A table's cells have no spans: their links are written (`Table.Cells`), and nothing in them is bold.
+`Markdown()` writes what `Options.Spans` gave, and a command turns the option on for Markdown and HTML unless `-spans=false` is given. A table's cells have no spans: their links are written (`Table.Cells`), and nothing in them is bold.
 
 | In the document | In Markdown |
 |---|---|
@@ -204,6 +204,30 @@ text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
 - **A character of the text that would be read as markup within a line is escaped**, whether or not spans were asked for: `*`, `_`, `~` and backticks where two could make a pair (`2 * 3`, `snake_case` and `______` stay as they are), `<` where a tag may begin (`List\<String>`, which would not be shown), `&` before what reads as a character reference, `](` and a backslash before punctuation. One block is looked at at a time: a single `*` in it and one in the block that continues it, which Markdown runs together, can be read as a pair.
 - **No link is written to a script.** A link of text, of a cell or around a picture whose address is `javascript:`, `vbscript:` or `data:` is written as its text alone; the scheme is read as browsers read it, in any case and with the white space and control characters they ignore. Every other address is written, `file:` included. The JSON has each address as the source gives it.
 - **`RenderOptions.NoEmphasis`** (`-emphasis=false`) leaves out the formatting and these escapes, and keeps the links. What the text then holds is read as Markdown, a link typed in it (`[x](javascript:…)`) included. `-spans=false` leaves out the links of text too.
+
+### HTML
+
+`HTML()`, `WriteHTML` and, a part at a time, `NewHTMLRenderer` write a document as a page of HTML. It has what Markdown has with the same options, and besides that what Markdown cannot say:
+
+| In the document | In HTML |
+|---|---|
+| part | `<section>`, with `data-part` ("page 3"), `data-name` and `data-path` |
+| block that goes on in the next part | one element, in the section it began in; `<span data-part="page 4">` stands where the next part begins |
+| heading, paragraph, quote, code, break | `h1` to `h6` (a deeper level in `aria-level`), `p`, `blockquote`, `pre`, `hr` |
+| list item | `ul`, `ol` and `li`, nested by level; an `ol` where it shows the item's marker ("3.", "c.", "iv."), otherwise the marker is text |
+| table | `table`, with `thead` for the header rows, `colspan` and `rowspan`; what a covered cell holds follows in the cell that covers it |
+| footnote, note | `aside`; a note's type, author and date are `data-type`, `data-author`, `data-date` |
+| formula | `code` in its own notation (`data-notation`) |
+| image | `figure` and `img`; see below |
+| `Spans` | `strong`, `em`, `u`, `s`, `code`, `sup`, `sub`, `a` |
+| `Loc.Anchor`, `Span.Anchor` | `id`; links in the document lead to them, between the chapters of a book too |
+| declared not displayed | `data-display` |
+| embedded document | `article`, with IDs of its own |
+
+- **`LocMarkers`** puts the place of each block on its element: `data-page`, `data-bbox`, `data-range`, `data-offset` and the other fields of `loc`, with `-` for `_`, and those of a table's rows on the rows. A viewer can mark a cited passage on the page.
+- **Nothing of the source is passed on as markup.** All text is escaped. A link is written to an http, https, mailto or tel address, or one without a scheme; the text of any other stands without a link. The page forbids scripts and anything from another host (`Content-Security-Policy`).
+- **A picture is shown from its file** (`Image.Src`, `-images files`), or from the page itself where the document has its data (`-images data`). A picture on the web is a link to it: a page that loaded it would tell its host who reads the document. So is a saved picture of a type that browsers do not show (TIFF, JPEG 2000, WMF). Where nothing can be shown the figure has the class `no-picture` and the alternative text. The bytes of a picture come with the first block that shows it; the renderer keeps up to 64 MiB of them for later blocks, and writes up to 64 MiB again.
+- **`Fragment`** (`-fragment`) writes one `<article>` to put into another page. `HTMLStream` writes several documents into one page, which is what commands do that read several files to one output.
 
 ### Images
 
@@ -261,7 +285,7 @@ err = folder.Document(imagefile.Options{Link: link}).Save(doc) // Src in place o
 - **A file is named after the picture's bytes** (32 hexadecimal digits of their SHA-256) and what its first bytes say it is (`.png`, `.jpg`, ..., `.bin` for what is none of a fixed list). One picture is one file however many documents hold it, a second run adds nothing, and nothing a document says has a part in the name. The bytes are those `ImagesData` gives, whatever the kind of picture, so the file holds the picture as the document shows it.
 - **Nothing in the folder is replaced or removed.** A picture is written to a temporary file (`.gofast-….tmp`) that takes its name once it is whole, and only if nothing has that name; where another file has it, the picture's ends in `-2`. Several runs may save to one folder at once. A run that is killed can leave its temporary file, and pictures no document links to, as can a document that fails after some of its pictures were saved; never a link to a picture that is not there, if each document is written after its pictures are saved.
 - **In the HTML body of a message, a picture attached to it (`cid:`) has the address of the attached file**, where the document has a block for the attached one.
-- **`imagefile.Beside` looks for the pictures beside a web page**, a Markdown file or a notebook read from a file: one named by a relative address that is there gets the way to it from the document written as `Src`. It is looked for and not opened, and only below the page's own folder: an address with `..` out of it, or from the root of a site, gets none. Commands call it for Markdown; JSON has the address as the page writes it.
+- **`imagefile.Beside` looks for the pictures beside a web page**, a Markdown file or a notebook read from a file: one named by a relative address that is there gets the way to it from the document written as `Src`. It is looked for and not opened, and only below the page's own folder: an address with `..` out of it, or from the root of a site, gets none. Commands call it for Markdown and HTML; JSON has the address as the page writes it.
 - An SVG picture is saved as it is. A script in it does not run where a page shows it as a picture; it can where somebody opens the file itself.
 
 **Scanned pages that hold their text.** A scanner or a later program often puts the text it recognised on the page under the picture of the paper, where nobody sees it and a search finds it. That text can be wrong or incomplete, and the picture is the original, so the output has both: the text as that of any other page, declared `no_ink` where the file draws it so, and the picture. Two facts tell such a page from others:
@@ -521,7 +545,7 @@ A library never imports another extractor. A command (`cmd/gofast<lib>`) may, to
 
 Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]`, `-emphasis` (on by default) and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
 
-**Places in Markdown and text** (`RenderOptions.LocMarkers`, `-loc-markers`). Pipelines that chunk the rendered text rather than the JSON keep each block's citation: a line before each block that has a place gives its part and its `Loc`'s fields under their JSON names, `<!-- loc page 3 bbox=72,90,540,130 -->` in Markdown (a comment, not shown), `[loc body 1 path=word/footnotes.xml offset=20 length=8]` in text, and an e-book's page label so: `[loc chapter 2 page_label=xii offset=120 length=310]`. `offset` is written whenever `length` is, 0 included. A value that is empty or holds a space, a quote, `=`, `]`, `--`, a control character (a tab or line end too) or bytes that are not UTF-8 is quoted as Go quotes strings (`strconv.Unquote` gives it back); in Markdown, where `--` would end the comment, `--` inside the quotes is written `-\x2d`. A block run on to the one before it (`Continued`) is in that block's text and gets no line; a footnote written after its paragraph's continuation keeps its own part. In Markdown the line ends a list or quote.
+**Places in Markdown and text** (`RenderOptions.LocMarkers`, `-loc-markers`; for HTML, see above). Pipelines that chunk the rendered text rather than the JSON keep each block's citation: a line before each block that has a place gives its part and its `Loc`'s fields under their JSON names, `<!-- loc page 3 bbox=72,90,540,130 -->` in Markdown (a comment, not shown), `[loc body 1 path=word/footnotes.xml offset=20 length=8]` in text, and an e-book's page label so: `[loc chapter 2 page_label=xii offset=120 length=310]`. `offset` is written whenever `length` is, 0 included. A value that is empty or holds a space, a quote, `=`, `]`, `--`, a control character (a tab or line end too) or bytes that are not UTF-8 is quoted as Go quotes strings (`strconv.Unquote` gives it back); in Markdown, where `--` would end the comment, `--` inside the quotes is written `-\x2d`. A block run on to the one before it (`Continued`) is in that block's text and gets no line; a footnote written after its paragraph's continuation keeps its own part. In Markdown the line ends a list or quote.
 
 ```go
 render := gofastcore.AddRenderFlags(flags)
