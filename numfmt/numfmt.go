@@ -18,6 +18,9 @@
 //     LibreOffice's text has it ("$"* #,##0.00 writes 1234.5 as
 //     "$1,234.50"). Space at the ends is removed.
 //
+// A format rounds. Format.Full is the same format without that: it writes
+// every digit the value has.
+//
 // The behaviour was fixed against what LibreOffice displays for a table of
 // formats and values (testdata/libreoffice.tsv), and follows it where spreadsheet
 // programs differ.
@@ -43,6 +46,8 @@ type Format struct {
 	text     *section  // for text: the fourth section, or the only one if it shows text
 	conds    bool      // some section has a condition written in the code
 	id       uint64    // for Cache's hash: 0 for General, else from Parse
+	full     bool      // from Full: numbers keep the digits the format rounds away
+	exact    *Format   // what Full returns
 }
 
 type kind uint8
@@ -146,6 +151,8 @@ var general = &Format{sections: []section{{kind: kindGeneral, toks: []token{{kin
 // General returns the General format.
 func General() *Format { return general }
 
+func init() { general.exact = general } // it rounds nothing
+
 // Parse reads a format code. It does not fail: a code that cannot be
 // understood gives the General format, which shows the value in full.
 func Parse(code string) *Format {
@@ -175,6 +182,37 @@ func Parse(code string) *Format {
 	if len(parts) == 1 && f.sections[0].kind == kindText {
 		f.text = &f.sections[0]
 	}
+	return f.withFull()
+}
+
+// Full returns the format that shows a number as f does (its percent sign,
+// currency, thousands, scaling and text) with every digit the value has,
+// up to the fifteen a spreadsheet keeps, where f rounds them away: through
+// "#,##0", 840.582 is "840.582" and not "841"; through "0.00%", 0.29536178
+// is "29.536178%"; through "#,##0,", which shows thousands, 25586.4 is
+// "25.5864". Digits f adds stay: 5 through "0.00" is "5.00".
+//
+// A number a fraction format would have to round ("# ?/?" shows 0.3 as
+// 2/7) is written with decimals; one too small to be written with zeros
+// is in scientific notation, as the General format has it; a duration
+// gets the seconds, to the millisecond, that its format leaves out
+// ("[h]:mm" shows 1:30 for 1:30:45). What a format shows in place of a
+// number (text alone, as "-" for zero) is as f has it, and so are dates,
+// from which f rounds nothing.
+//
+// A Format has one Full, which is its own.
+func (f *Format) Full() *Format { return f.exact }
+
+// withFull gives f its Full.
+func (f *Format) withFull() *Format {
+	e := *f
+	e.full = true
+	e.id = lastID.Add(1)
+	e.exact = &e
+	if f.text != nil && len(f.sections) > 0 && f.text == &f.sections[0] {
+		e.text = &e.sections[0]
+	}
+	f.exact = &e
 	return f
 }
 
@@ -721,13 +759,13 @@ func (f *Format) Number(dst []byte, v float64, date1904 bool) ([]byte, Result) {
 		// Not a date the calendar has: the number itself.
 		return AppendGeneral(dst, v), Shown
 	case kindElapsed:
-		dst = s.appendElapsed(dst, v)
+		dst = s.appendElapsed(dst, v, f.full)
 	default:
 		if s.whole && math.Abs(v) < 1e15 && v == math.Trunc(v) {
 			dst = s.appendWhole(dst, v, minus)
 			plain = !s.spaces
 		} else {
-			dst = s.appendNumber(dst, v, minus)
+			dst = s.appendNumber(dst, v, minus, f.full)
 		}
 	}
 	if !plain {

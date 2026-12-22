@@ -582,8 +582,9 @@ type CellDetail struct {
 	// source writes it, without a leading "=". It is never evaluated.
 	Formula string `json:"formula,omitempty"`
 	// Type is the kind of value the cell stores. Value is that value
-	// where the displayed text does not show it in full: a number its
-	// format rounds, a date's serial number. Value is set only with Type.
+	// where the cell's text does not have it as it is stored: a number
+	// its format scales or, with Options.Rounded, rounds, a date's serial
+	// number. Value is set only with Type.
 	Type  CellType `json:"type,omitempty"`
 	Value string   `json:"value,omitempty"`
 }
