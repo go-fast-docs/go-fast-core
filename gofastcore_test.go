@@ -1098,7 +1098,7 @@ func TestTextLimitOfAChild(t *testing.T) {
 }
 
 // The rooms for pictures are apart from the bytes a document decompresses:
-// 8 times the limit for making them and the limit for their data, each one
+// 16 times the limit for making them and the limit for their data, each one
 // for a document and all those embedded in it. A picture there is no room
 // to make takes nothing; the first data that does not fit ends it.
 func TestDecodeBudgetPictures(t *testing.T) {
@@ -1106,8 +1106,8 @@ func TestDecodeBudgetPictures(t *testing.T) {
 	_, first := WithDecodeBudget(ctx, Limits{}, 1000)
 	outer.Take(90)
 	_, second := WithDecodeBudget(ctx, Limits{MaxDecodedBytes: 5}, 0)
-	if !first.TakePicture(700, 600) || second.TakePicture(0, 201) || second.TakePicture(201, 1) || !second.TakePicture(200, 200) || outer.TakePicture(0, 1) {
-		t.Error("the room for making pictures is not 800 bytes that all the documents share")
+	if !first.TakePicture(1500, 1400) || second.TakePicture(0, 201) || second.TakePicture(201, 1) || !second.TakePicture(200, 200) || outer.TakePicture(0, 1) {
+		t.Error("the room for making pictures is not 1,600 bytes that all the documents share")
 	}
 	if n := outer.PictureLeft(); n != 0 {
 		t.Errorf("%d left to make pictures, want 0", n)

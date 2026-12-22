@@ -264,7 +264,7 @@ func (f *File) Shown(ctx context.Context, box image.Rectangle, t Turn) (data []b
 	}
 	out := &pieces{ctx: ctx}
 	if f.jpeg {
-		if err = jpeg.Encode(out, img, &jpeg.Options{Quality: Quality}); err != nil {
+		if err = WriteJPEG(out, img); err != nil {
 			return nil, err
 		}
 		if f.profile {

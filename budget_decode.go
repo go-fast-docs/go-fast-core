@@ -45,7 +45,7 @@ type DecodeBudget struct {
 // bytes it is stored in, and each is let go once its file is written. A
 // library that counts for itself what its pictures take uses it too, so
 // that a limit leaves as much room for them in every library.
-const PictureWork = 8
+const PictureWork = 16
 
 // pictureRoom is what is left for pictures under a limit on decompressed
 // bytes. It is apart from what that leaves the document, and follows from

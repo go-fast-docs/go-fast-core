@@ -413,7 +413,7 @@ func TestEnded(t *testing.T) {
 		b := block("a.png", "png", pngOf(t, photo(20, 10)), 20, 10, marks, Up)
 		part := gofastcore.Part{Blocks: []gofastcore.Block{b}}
 		deliver(ended, &part, marks)
-		if took := 8<<20 - budget.PictureLeft(); len(part.Warnings) != 0 || (took == 0) != (looks == 0) {
+		if took := gofastcore.PictureWork<<20 - budget.PictureLeft(); len(part.Warnings) != 0 || (took == 0) != (looks == 0) {
 			t.Errorf("ended at look %d: %d taken, %v", looks+1, took, part.Warnings)
 		}
 	}
@@ -561,12 +561,12 @@ func noise(w, h int) *image.NRGBA {
 }
 
 // TestRoom: what making the pictures of a document and of those embedded
-// in it may take is 8 times the limit on decoded bytes, and a picture past
+// in it may take is PictureWork times the limit on decoded bytes, and a picture past
 // it is given as it is stored.
 func TestRoom(t *testing.T) {
 	data := pngOf(t, image.NewNRGBA(image.Rect(0, 0, 10, 10)))
 	counts := 1024 + int64(len(data)) + 1024 + 8*int64(len(data)) + 16*20 + 400 // opened, and made
-	limits := gofastcore.Limits{MaxDecodedBytes: (2*counts + 1000) / 8}
+	limits := gofastcore.Limits{MaxDecodedBytes: (2*counts + 1000) / gofastcore.PictureWork}
 	ctx, budget := gofastcore.WithDecodeBudget(context.Background(), limits, 0)
 	child, own := gofastcore.WithDecodeBudget(ctx, limits, 0)
 	marks := &Marks{}
@@ -582,7 +582,7 @@ func TestRoom(t *testing.T) {
 		t.Error(p.Warnings)
 	}
 	left := budget.PictureLeft()
-	if want := limits.MaxDecodedBytes*8 - 2*counts; left != want {
+	if want := limits.MaxDecodedBytes*gofastcore.PictureWork - 2*counts; left != want {
 		t.Errorf("%d left of the room, want %d", Left, want)
 	}
 	p := turned(ctx, "c")
@@ -644,8 +644,8 @@ func TestDataRoom(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
-	if _, counts := f.Cost(); 8*limit-budget.PictureLeft() != 1024+int64(len(data))+3*counts {
-		t.Errorf("not three were made: %d taken, %d each", 8*limit-budget.PictureLeft(), counts)
+	if _, counts := f.Cost(); gofastcore.PictureWork*limit-budget.PictureLeft() != 1024+int64(len(data))+3*counts {
+		t.Errorf("not three were made: %d taken, %d each", gofastcore.PictureWork*limit-budget.PictureLeft(), counts)
 	}
 	if len(part.Warnings) != 2 || part.Warnings[0].Code != gofastcore.WarnImageAsStored || !strings.HasPrefix(part.Warnings[0].Message, "the data of 7 images is not") ||
 		part.Warnings[1].Code != gofastcore.WarnLimitExceeded || !strings.HasSuffix(part.Warnings[1].Message, "(7 images)") {
@@ -670,7 +670,7 @@ func TestOpenedOnce(t *testing.T) {
 			part.Blocks = append(part.Blocks, block("a", "jpeg", c.data, 10, 10, marks, turn+1))
 		}
 		deliver(ctx, &part, marks)
-		if took := 8<<20 - budget.PictureLeft(); took != c.after {
+		if took := gofastcore.PictureWork<<20 - budget.PictureLeft(); took != c.after {
 			t.Errorf("%s: %d taken, want %d", name, took, c.after)
 		}
 	}
