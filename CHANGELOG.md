@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.3 (2026-12-22)
+## v0.13.0 (2026-12-22)
 
 - **JPEGs are written by a writer of this package, `picture.WriteJPEG`, in less than half the time that `image/jpeg` takes:**
   8.3 ms from 20.9 ms for a scanned page of 1600 by 1200 pixels, 9.5 ms from 26.7 ms for a photograph. It writes what
