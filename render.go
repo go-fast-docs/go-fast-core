@@ -152,6 +152,7 @@ const maxRenderDepth = 64
 // doc writes the parts and the children of a document among children, at
 // path ("2.") and depth.
 func (r *Renderer) doc(d *Document, path string, depth int) {
+	r.sheet = sheetName{}
 	for i := range d.Parts {
 		r.part(&d.Parts[i])
 	}
@@ -256,6 +257,9 @@ type Renderer struct {
 	inStored bool
 	// cur is the part whose blocks are being written (LocMarkers).
 	cur *Part
+	// sheet has the name of the sheet being written until its first
+	// block is.
+	sheet sheetName
 	// list are the list items open in the Markdown written, outermost
 	// first, while list items are written one after another (listItem).
 	list []listLevel
@@ -399,12 +403,51 @@ func (r *Renderer) part(p *Part) {
 		}
 		r.marker(label)
 	}
+	r.sheet.start(p)
 	for i := range p.Blocks {
 		r.block(&p.Blocks[i])
 	}
 	// Nothing refers to the part once its blocks are written: footnotes
 	// held back have their own copy (block).
 	r.cur = nil
+}
+
+// sheetName writes the name of a sheet as a heading before the first
+// block written of it: a reader of a workbook sees it on the sheet's tab,
+// and it often says what the sheet's figures are of ("2025", "Women").
+// The names of other parts are in their blocks already (a slide's title,
+// a message's subject) or are none a reader sees.
+type sheetName struct {
+	due    string // the name not written yet
+	number int    // the sheet last begun, and its name
+	name   string
+}
+
+// start takes the name of p, a sheet; a sheet given as several parts of
+// one number (bands of rows) is named once.
+func (s *sheetName) start(p *Part) {
+	s.due = ""
+	if p.Kind != PartSheet {
+		*s = sheetName{}
+		return
+	}
+	if p.Number == s.number && p.Name == s.name {
+		return
+	}
+	*s = sheetName{due: p.Name, number: p.Number, name: p.Name}
+}
+
+// heading returns the heading that is due before b, if any. A sheet that
+// begins with a block that goes on from the part before it is not cut off
+// from it by its name.
+func (s *sheetName) heading(before *Block) (Block, bool) {
+	if s.due == "" || before.Continued {
+		s.due = ""
+		return Block{}, false
+	}
+	b := Block{Kind: KindHeading, Level: 2, Text: s.due}
+	s.due = ""
+	return b, true
 }
 
 func (r *Renderer) skip(b *Block) bool {
@@ -476,6 +519,13 @@ func (r *Renderer) block(b *Block) {
 	}
 	if r.skip(b) {
 		return
+	}
+	if !r.flushing {
+		if h, ok := r.sheet.heading(b); ok {
+			linked := r.linked
+			r.block(&h)
+			r.linked = linked
+		}
 	}
 	if b.Kind == KindFootnote && !r.flushing && (len(r.held) > 0 || r.prev != KindInvalid && r.prev != KindFootnote) {
 		// Held as the document gives it: written later through block
