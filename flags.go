@@ -18,6 +18,7 @@ import (
 //	-exclude-display[=reasons]  ExcludeDisplay
 //	-emphasis[=false]           NoEmphasis (default true)
 //	-children[=false|separate]  Children (default true), Separate
+//	-fragment                   Fragment
 //
 // A command defines them with AddRenderFlags and, after parsing, sets its
 // RenderOptions with Apply.
@@ -27,6 +28,7 @@ type RenderFlags struct {
 	partMarkers bool
 	locMarkers  bool
 	emphasis    bool
+	fragment    bool
 	children    childrenFlag
 	stored      storedFlag
 	exclude     displayFlag
@@ -36,20 +38,22 @@ type RenderFlags struct {
 func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
 	f := &RenderFlags{fs: fs}
 	fs.BoolVar(&f.furniture, "furniture", false,
-		"in Markdown and text, include running headers and footers")
+		"in Markdown, HTML and text, include running headers and footers")
 	fs.Var(&f.stored, "stored",
-		"in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it, or with =kinds only those kinds (such as markup_comment, field_code, macro)")
+		"in Markdown, HTML and text, include stored data (data the file keeps but shows nowhere): all of it, or with =kinds only those kinds (such as markup_comment, field_code, macro)")
 	fs.BoolVar(&f.partMarkers, "part-markers", false,
-		"in Markdown and text, put a line before each part saying which part it is")
+		"in Markdown, HTML and text, put a line before each part saying which part it is")
 	fs.BoolVar(&f.locMarkers, "loc-markers", false,
-		"in Markdown and text, put a line before each block saying where it is in the source (its part, then page, page label, box, cell range, member, byte offset and length, characters, anchor, as the JSON's loc gives them), so that a chunk keeps its citation")
+		"in Markdown, HTML and text, put a line before each block saying where it is in the source (its part, then page, page label, box, cell range, member, byte offset and length, characters, anchor, as the JSON's loc gives them), so that a chunk keeps its citation; in HTML these are data attributes of the block's element")
 	fs.Var(&f.exclude, "exclude-display",
-		"in Markdown and text, leave out what the file declares not displayed: all of it, or with =reasons only those reasons ("+strings.Join(displayNames[:], ", ")+"); JSON always has everything")
+		"in Markdown, HTML and text, leave out what the file declares not displayed: all of it, or with =reasons only those reasons ("+strings.Join(displayNames[:], ", ")+"); JSON always has everything")
 	fs.BoolVar(&f.emphasis, "emphasis", true,
-		"in Markdown, write what is bold, italic, struck out, code, superscript or subscript as such, and escape the characters of the text that would be read as markup within a line; -emphasis=false leaves both out and keeps the links")
+		"in Markdown and HTML, write what is bold, italic, struck out, code, superscript or subscript as such, and in Markdown escape the characters of the text that would be read as markup within a line; -emphasis=false leaves both out and keeps the links")
+	fs.BoolVar(&f.fragment, "fragment", false,
+		"in HTML, write one <article> to put into another page, not a page of its own")
 	f.children.on = true
 	fs.Var(&f.children, "children",
-		"in Markdown and text, include embedded documents (attachments, members), each after a line naming it; -children=false leaves them out; -children=separate writes each, in every format, as a document of its own after its parent, its source.origin saying where it stands (Document.Separate)")
+		"in Markdown, HTML and text, include embedded documents (attachments, members), each after a line naming it; -children=false leaves them out; -children=separate writes each, in every format, as a document of its own after its parent, its source.origin saying where it stands (Document.Separate)")
 	return f
 }
 
@@ -58,7 +62,7 @@ func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
 // Options.UnusedMasters.
 func AddUnusedMastersFlag(fs *flag.FlagSet) *bool {
 	return fs.Bool("unused-masters", false,
-		"in presentations, also read the masters, layouts and master pages that no slide or page uses, into the stored part as stored data of kind master (in Markdown and text, shown with -stored or -stored=master)")
+		"in presentations, also read the masters, layouts and master pages that no slide or page uses, into the stored part as stored data of kind master (in Markdown, HTML and text, shown with -stored or -stored=master)")
 }
 
 // AddSkipScanImagesFlag defines -skip-scan-images on fs, the flag of
@@ -80,18 +84,18 @@ func AddSpansFlag(fs *flag.FlagSet, more string) *bool {
 		more = "; " + more
 	}
 	return fs.Bool("spans", false,
-		"report bold, italic and the like, and links, as spans"+more+" (in Markdown, which writes them, on unless -spans=false is given)")
+		"report bold, italic and the like, and links, as spans"+more+" (in Markdown and HTML, which write them, on unless -spans=false is given)")
 }
 
 // Spans returns the value of Options.Spans for a command that writes
-// format ("json", "markdown" or "text"), after parsing: that of its flag
-// -spans (AddSpansFlag) where it is given, and otherwise whether the
-// format is Markdown, the one that writes them.
+// format ("json", "markdown", "html" or "text"), after parsing: that of
+// its flag -spans (AddSpansFlag) where it is given, and otherwise whether
+// the format is one that writes them, Markdown or HTML.
 func (f *RenderFlags) Spans(format string) bool {
 	if on, given := f.spansFlag(); given {
 		return on
 	}
-	return format == "markdown"
+	return format == "markdown" || format == "html"
 }
 
 // spansFlag returns the value of -spans, and whether it was given.
@@ -115,6 +119,7 @@ func (f *RenderFlags) Apply(o *RenderOptions) {
 	// -spans=false asks for a text with no formatting, so none is escaped
 	// for either.
 	spans, given := f.spansFlag()
+	o.Fragment = f.fragment
 	o.NoEmphasis = !f.emphasis || given && !spans
 	o.ExcludeDisplay = f.exclude.reasons
 	o.Children = f.children.on && !f.children.separate

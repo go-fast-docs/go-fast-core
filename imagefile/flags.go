@@ -32,7 +32,7 @@ func AddFlags(fs *flag.FlagSet, more string) *Flags {
 	}
 	f := &Flags{fs: fs}
 	fs.StringVar(&f.images, "images", "meta",
-		"pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too, in JSON), files (saved to files, which Markdown and JSON link to) or none (no block for a picture; its alternative text is kept as a note)"+more)
+		"pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too, in JSON), files (saved to files, which Markdown, HTML and JSON link to) or none (no block for a picture; its alternative text is kept as a note)"+more)
 	fs.StringVar(&f.dir, "images-dir", "",
 		"the folder pictures are saved to, which stands for -images files; without it, one beside the output: report.images for -o report.md. A picture has one file, named after its content, and no file there is ever replaced")
 	return f
@@ -74,7 +74,7 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 		return mode, nil, nil
 	}
 	if out.Format == "text" {
-		return 0, nil, errors.New("-images files: text shows no pictures; use -format markdown or json")
+		return 0, nil, errors.New("-images files: text shows no pictures; use -format markdown, html or json")
 	}
 	dir := f.dir
 	switch {
@@ -91,7 +91,7 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 		return 0, nil, fmt.Errorf("the folder for pictures: %w", err)
 	}
 	s := &Saver{folder: folder, each: out.Dir != ""}
-	if out.Format == "markdown" {
+	if out.Format == "markdown" || out.Format == "html" {
 		var o gofastcore.RenderOptions
 		render.Apply(&o)
 		s.o = Options{Want: o.Writes, NoChildren: !o.Children && !render.Separate()}
