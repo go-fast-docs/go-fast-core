@@ -42,8 +42,8 @@ func SVG(ctx context.Context, data []byte) (svg []byte, exact bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	most := min(64<<10+16*len(data), 64<<20)
-	s := &sketch{most: most, room: 4<<20 + 64*len(data), exact: true, patterns: map[pattern]int{}, clipped: map[clipping]int{}}
+	most := min(64<<10+16*min(len(data), 4<<20), 64<<20)
+	s := &sketch{most: most, room: 4<<20 + 64*int64(len(data)), exact: true, patterns: map[pattern]int{}, clipped: map[clipping]int{}}
 	p := newPlayer(ctx, data, s)
 	p.sketch, s.player = s, p
 	switch {
@@ -153,7 +153,7 @@ type sketch struct {
 	*player
 	out     bytes.Buffer
 	most    int
-	room    int // pixels of bitmaps that may still be written
+	room    int64 // pixels of bitmaps that may still be written
 	painted int
 	inch    int // units to an inch, of a WMF file that says it
 	exact   bool
@@ -731,10 +731,12 @@ func (s *sketch) bitmap(p *bitmap) {
 		s.exact = false
 		return
 	}
-	if s.room -= b.w * b.h; s.room < 0 {
+	size := int64(b.w) * int64(b.h)
+	if size > s.room {
 		s.exact = false
 		return
 	}
+	s.room -= size
 	var m image.Image
 	var err error
 	if b.depth <= 8 {
