@@ -17,6 +17,11 @@ type Options struct {
 	Want func(*gofastcore.Part, *gofastcore.Block) bool
 	// NoChildren saves none of the pictures of embedded documents.
 	NoChildren bool
+	// Drawings saves a drawing of Windows (a WMF or EMF file) as SVG too,
+	// for a web page, as browsers show only that: the block gets the
+	// address and the media type of the SVG, and leads to the file as it is
+	// stored (Image.Href) where it leads nowhere else.
+	Drawings bool
 }
 
 // Pictures saves the pictures of one document, read whole or a part at a
@@ -36,6 +41,7 @@ type Pictures struct {
 type picture struct {
 	data []byte
 	src  string
+	svg  string // the address of the drawing as SVG, if there is one
 }
 
 // Document returns the Pictures of a document.
@@ -78,9 +84,22 @@ func (p *Pictures) Part(part *gofastcore.Part) error {
 			if err != nil {
 				return err
 			}
+			if p.o.Drawings {
+				if svg := drawing(pic.data); svg != nil {
+					drawn, err := p.folder.Save(svg)
+					if err != nil {
+						return err
+					}
+					pic.svg = p.o.Link + drawn
+				}
+			}
 			pic.src, pic.data = p.o.Link+name, nil
 		}
-		if pic.src != "" {
+		if pic.svg != "" {
+			if im.Src, im.MIME = pic.svg, svgType; im.Href == "" {
+				im.Href = pic.src
+			}
+		} else if pic.src != "" {
 			im.Src = pic.src
 		} else if src := p.attached(im.ID); src != "" {
 			im.Src = src

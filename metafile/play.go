@@ -97,6 +97,14 @@ type object struct {
 	null   bool
 	colour int64
 	font   font
+	// line is how a pen draws, or of what colour a hatch is, and hatch the
+	// pattern of a brush of one colour, from 1: for a drawing that is
+	// written down (sketch).
+	line  line
+	hatch int
+	// colours are the entries of a palette, of 4 bytes each, and area the
+	// Region object of a WMF file.
+	colours, area []byte
 }
 
 type kind uint8
@@ -139,6 +147,7 @@ type font struct {
 	angle   float64
 	charset int
 	symbol  symbol.Font
+	looks   looks // for a drawing that is written down
 }
 
 // state is the part of the playback device context that says where things
@@ -159,6 +168,7 @@ type state struct {
 	// parts of it are cut out, or that the box is not known.
 	clip   box
 	bitten bool
+	ways   ways // for a drawing that is written down
 }
 
 // frame is the window or the viewport: an origin and extents.
@@ -185,6 +195,9 @@ type player struct {
 	// drawn is the path.
 	path  bool
 	drawn path
+	// sketch is told of each record before it is played, where the drawing
+	// is written down (SVG).
+	sketch *sketch
 	// icons counts the comments iconOnly. pictured says that a bitmap was
 	// drawn, and texted that there was text before the first.
 	icons            int

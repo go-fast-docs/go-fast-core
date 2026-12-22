@@ -286,6 +286,12 @@ func FuzzRead(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		ctx := context.Background()
+		if svg, _, err := SVG(ctx, data); err == nil {
+			if len(svg) > 64<<10+16*len(data) {
+				t.Fatalf("%d bytes of SVG from %d", len(svg), len(data))
+			}
+			sound(t, "SVG", svg)
+		}
 		i, err := Read(ctx, data)
 		if err != nil {
 			return

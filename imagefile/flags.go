@@ -40,7 +40,7 @@ func AddFlags(fs *flag.FlagSet, more string) *Flags {
 
 // Target is what a command writes to.
 type Target struct {
-	Format string // json, markdown or text
+	Format string // json, markdown, html or text
 	File   string // the file every document goes to; "" for standard output, or with Dir
 	Dir    string // the directory each document goes to a file of its own in; "" without one
 }
@@ -94,7 +94,7 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 	if out.Format == "markdown" || out.Format == "html" {
 		var o gofastcore.RenderOptions
 		render.Apply(&o)
-		s.o = Options{Want: o.Writes, NoChildren: !o.Children && !render.Separate()}
+		s.o = Options{Want: o.Writes, NoChildren: !o.Children && !render.Separate(), Drawings: out.Format == "html"}
 	}
 	if !s.each {
 		from := ""

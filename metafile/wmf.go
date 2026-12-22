@@ -16,6 +16,7 @@ const (
 	metaEOF                   = 0x0000
 	metaSaveDC                = 0x001E
 	metaCreatePalette         = 0x00F7
+	metaSelectPalette         = 0x0234
 	metaSetROP2               = 0x0104
 	metaRestoreDC             = 0x0127
 	metaInvertRegion          = 0x012A
@@ -122,6 +123,9 @@ func playWMF(p *player) {
 		if function == metaEOF {
 			return
 		}
+		if p.sketch != nil {
+			p.sketch.wmf(w, function, r)
+		}
 		w.record(function, r, at+6)
 		at += 2 * int(words)
 	}
@@ -172,6 +176,9 @@ func (w *wmf) record(function int, r []byte, at int) {
 		}
 	case metaScaleViewportExt:
 		if n(0) != 0 && n(2) != 0 {
+			// A window that is set after this one is changed beside the size
+			// of the metafile, of which the viewport now is another part.
+			w.paints()
 			w.view.w, w.view.h = w.view.w*n(3)/n(2), w.view.h*n(1)/n(0)
 		}
 	case metaSelectObject:
@@ -181,15 +188,15 @@ func (w *wmf) record(function int, r []byte, at int) {
 	case metaDeleteObject:
 		w.remove(u16(r, 0))
 	case metaCreatePalette:
-		w.create(object{})
+		w.create(object{colours: r[min(4, len(r)):]}) // [MS-WMF] 2.2.1.3, after Start and NumberOfEntries
 	case metaCreateRegion:
-		w.create(object{kind: region})
+		w.create(object{kind: region, area: r})
 	case metaCreatePatternBrush, metaDIBCreatePatternBrush:
 		w.create(object{kind: brush, colour: none})
 	case metaCreatePen: // [MS-WMF] 2.2.1.4: PenStyle, Width, ColorRef
-		w.create(object{kind: pen, null: u16(r, 0)&penStyles == penNull})
+		w.create(object{kind: pen, null: u16(r, 0)&penStyles == penNull, line: line{style: uint32(u16(r, 0)), width: math.Abs(n(1)), colour: u32(r, 6)}})
 	case metaCreateBrush: // [MS-WMF] 2.2.2.10: BrushStyle, ColorRef, BrushHatch
-		w.create(object{kind: brush, null: u16(r, 0) == brushNull, colour: solid(u16(r, 0), u32(r, 2))})
+		w.create(object{kind: brush, null: u16(r, 0) == brushNull, colour: solid(u16(r, 0), u32(r, 2)), line: line{colour: u32(r, 2)}, hatch: hatchOf(u16(r, 0), u16(r, 6))})
 	case metaCreateFont:
 		w.create(object{kind: lettering, font: fontOf(r)})
 	case metaMoveTo: // Y, X
@@ -348,6 +355,7 @@ func fontOf(r []byte) font {
 		f.charset = int(r[13])
 		name, _, _ := bytes.Cut(r[18:min(len(r), 50)], []byte{0})
 		f.symbol = symbol.ByName(string(name))
+		f.looks = looks{name: string(name), family: r[17] & 0xF0, weight: i16(r, 8), italic: r[10] != 0, underline: r[11] != 0, strike: r[12] != 0}
 	}
 	return f
 }
