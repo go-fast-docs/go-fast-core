@@ -17,6 +17,11 @@ type Options struct {
 	Want func(*gofastcore.Part, *gofastcore.Block) bool
 	// NoChildren saves none of the pictures of embedded documents.
 	NoChildren bool
+	// Drawings saves a drawing of Windows (a WMF or EMF file) as SVG too,
+	// for a web page, as browsers show only that: the block gets the
+	// address and the media type of the SVG, and leads to the file as it is
+	// stored (Image.Href) where it leads nowhere else.
+	Drawings bool
 }
 
 // Pictures saves the pictures of one document, read whole or a part at a
@@ -29,6 +34,9 @@ type Pictures struct {
 	seen   map[string]*picture // by Image.ID
 	in     *Pictures           // those of the document this one is in
 	depth  int
+	// drawings is set where nothing is saved, but the drawings of Windows
+	// are made SVG (Saver).
+	drawings *Drawings
 }
 
 // picture is one that a document has under an ID: its bytes until it is
@@ -36,6 +44,7 @@ type Pictures struct {
 type picture struct {
 	data []byte
 	src  string
+	svg  string // the address of the drawing as SVG, if there is one
 }
 
 // Document returns the Pictures of a document.
@@ -58,6 +67,10 @@ func (p *Pictures) Save(d *gofastcore.Document) error {
 // the first block that shows it. If that one is not wanted they are kept
 // for one that is.
 func (p *Pictures) Part(part *gofastcore.Part) error {
+	if p.drawings != nil {
+		p.drawings.Part(part)
+		return nil
+	}
 	for i := range part.Blocks {
 		b := &part.Blocks[i]
 		im := b.Image
@@ -78,9 +91,22 @@ func (p *Pictures) Part(part *gofastcore.Part) error {
 			if err != nil {
 				return err
 			}
+			if p.o.Drawings {
+				if svg := drawing(pic.data); svg != nil {
+					drawn, err := p.folder.Save(svg)
+					if err != nil {
+						return err
+					}
+					pic.svg = p.o.Link + drawn
+				}
+			}
 			pic.src, pic.data = p.o.Link+name, nil
 		}
-		if pic.src != "" {
+		if pic.svg != "" {
+			if im.Src, im.MIME = pic.svg, svgType; im.Href == "" {
+				im.Href = pic.src
+			}
+		} else if pic.src != "" {
 			im.Src = pic.src
 		} else if src := p.attached(im.ID); src != "" {
 			im.Src = src
@@ -122,6 +148,10 @@ func (p *Pictures) attached(id string) string {
 // Children saves the pictures of the documents embedded in the one whose
 // parts were given, to 64 levels deep, as the renderers write them.
 func (p *Pictures) Children(children []*gofastcore.Document) error {
+	if p.drawings != nil {
+		p.drawings.Children(children)
+		return nil
+	}
 	if p.depth >= 64 {
 		return nil
 	}

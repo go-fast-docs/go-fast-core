@@ -1,6 +1,7 @@
 package metafile
 
 import (
+	"math"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -56,6 +57,8 @@ const (
 	emrFillPath             = 0x3E
 	emrStrokeAndFillPath    = 0x3F
 	emrStrokePath           = 0x40
+	emrSelectPalette        = 0x30
+	emrCreatePalette        = 0x31
 	emrSelectClipPath       = 0x43
 	emrAbortPath            = 0x44
 	emrComment              = 0x46
@@ -120,6 +123,9 @@ type emf struct {
 func playEMF(p *player) (plusOnly bool) {
 	b := p.file
 	e := &emf{player: p, objects: map[uint32]object{}}
+	if p.sketch != nil {
+		p.sketch.table = e.objects
+	}
 	// Header object, [MS-EMF] 2.2.9, after Type and Size: Bounds, Frame in
 	// hundredths of a millimetre, then from byte 72 Device in pixels and
 	// Millimeters.
@@ -151,6 +157,9 @@ func playEMF(p *player) (plusOnly bool) {
 		kind := u32(b, at)
 		if kind == emrEOF {
 			return false
+		}
+		if p.sketch != nil {
+			p.sketch.emf(kind, r)
 		}
 		if e.record(kind, r, at); e.plus {
 			return true
@@ -222,19 +231,22 @@ func (e *emf) record(kind uint32, r []byte, at int) {
 	case emrDeleteObject:
 		delete(e.objects, u32(r, 8))
 	case emrCreatePen: // LogPen, 2.2.19
-		e.create(r, object{kind: pen, null: u32(r, 12)&penStyles == penNull})
+		e.create(r, object{kind: pen, null: u32(r, 12)&penStyles == penNull, line: line{style: u32(r, 12), width: math.Abs(n(16)), colour: u32(r, 24)}})
 	case emrExtCreatePen: // LogPenEx, 2.2.20, after the place of a bitmap
-		e.create(r, object{kind: pen, null: u32(r, 28)&penStyles == penNull})
+		e.create(r, object{kind: pen, null: u32(r, 28)&penStyles == penNull, line: line{style: u32(r, 28), width: float64(u32(r, 32)), colour: u32(r, 40)}})
 	case emrCreateBrushIndirect: // LogBrushEx, 2.2.12
-		e.create(r, object{kind: brush, null: u32(r, 12) == brushNull, colour: solid(i32(r, 12), u32(r, 16))})
+		e.create(r, object{kind: brush, null: u32(r, 12) == brushNull, colour: solid(i32(r, 12), u32(r, 16)), line: line{colour: u32(r, 16)}, hatch: hatchOf(i32(r, 12), i32(r, 20))})
 	case emrCreateMonoBrush, emrCreateDIBPatternPt:
 		e.create(r, object{kind: brush, colour: none})
+	case emrCreatePalette: // LogPalette, 2.2.17: Version, NumberOfEntries, the entries
+		e.create(r, object{colours: r[min(16, len(r)):]})
 	case emrExtCreateFont: // LogFont, 2.2.13, from byte 12
 		f := font{height: n(12), width: n(16), angle: tenths(i32(r, 20))}
 		if len(r) > 40 {
 			f.charset = int(r[35])
 			name, _, _ := strings.Cut(wide(r[40:min(len(r), 104)]), "\x00")
 			f.symbol = symbol.ByName(name)
+			f.looks = looks{name: name, family: r[39] & 0xF0, weight: i32(r, 28), italic: r[32] != 0, underline: r[33] != 0, strike: r[34] != 0}
 		}
 		e.create(r, object{kind: lettering, font: f})
 
@@ -347,7 +359,9 @@ func stockObject(i uint32) object {
 		return object{kind: brush, colour: [5]int64{0xFFFFFF, 0xC0C0C0, 0x808080, 0x404040, 0}[i]}
 	case 5: // NULL_BRUSH
 		return object{kind: brush, null: true}
-	case 6, 7, 0x13: // WHITE_PEN, BLACK_PEN, DC_PEN
+	case 6: // WHITE_PEN
+		return object{kind: pen, line: line{colour: 0xFFFFFF}}
+	case 7, 0x13: // BLACK_PEN, DC_PEN
 		return object{kind: pen}
 	case 8: // NULL_PEN
 		return object{kind: pen, null: true}

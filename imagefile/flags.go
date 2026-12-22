@@ -40,13 +40,13 @@ func AddFlags(fs *flag.FlagSet, more string) *Flags {
 
 // Target is what a command writes to.
 type Target struct {
-	Format string // json, markdown or text
+	Format string // json, markdown, html or text
 	File   string // the file every document goes to; "" for standard output, or with Dir
 	Dir    string // the directory each document goes to a file of its own in; "" without one
 }
 
 // Output returns the value of Options.Images, and what saves the pictures:
-// nil, whose Save does nothing, unless they are saved. An error is one of
+// nil, whose Save does nothing, where nothing is to be done with them. An error is one of
 // usage, said in the words of the flags. render, the command's other
 // flags, says which pictures the documents written show: no others are
 // saved.
@@ -71,6 +71,9 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 		if f.dir != "" {
 			return 0, nil, fmt.Errorf("-images-dir is for -images files, not %s", images)
 		}
+		if images == "data" && out.Format == "html" {
+			return mode, &Saver{}, nil // the pictures are in the page
+		}
 		return mode, nil, nil
 	}
 	if out.Format == "text" {
@@ -94,7 +97,7 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 	if out.Format == "markdown" || out.Format == "html" {
 		var o gofastcore.RenderOptions
 		render.Apply(&o)
-		s.o = Options{Want: o.Writes, NoChildren: !o.Children && !render.Separate()}
+		s.o = Options{Want: o.Writes, NoChildren: !o.Children && !render.Separate(), Drawings: out.Format == "html"}
 	}
 	if !s.each {
 		from := ""
@@ -109,9 +112,11 @@ func (f *Flags) Output(out Target, render *gofastcore.RenderFlags) (gofastcore.I
 }
 
 // Saver saves the pictures of the documents a command writes. It is safe
-// for concurrent use. A nil Saver saves none and changes nothing.
+// for concurrent use. A nil Saver saves none and changes nothing. One for a
+// web page that has its pictures in it saves none either: it makes the
+// drawings of Windows SVG (Drawings).
 type Saver struct {
-	folder *Folder
+	folder *Folder // nil where the pictures are in the page
 	o      Options
 	each   bool // each document has a file of its own
 }
@@ -138,6 +143,9 @@ func (s *Saver) Save(d *gofastcore.Document, file string) error {
 // Document returns the Pictures of a document read and written a part at
 // a time, which Save is for one that is held whole.
 func (s *Saver) Document(file string) (*Pictures, error) {
+	if s.folder == nil {
+		return &Pictures{drawings: &Drawings{}}, nil
+	}
 	o := s.o
 	if s.each {
 		var err error
