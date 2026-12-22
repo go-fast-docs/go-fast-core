@@ -34,6 +34,9 @@ type Pictures struct {
 	seen   map[string]*picture // by Image.ID
 	in     *Pictures           // those of the document this one is in
 	depth  int
+	// drawings is set where nothing is saved, but the drawings of Windows
+	// are made SVG (Saver).
+	drawings *Drawings
 }
 
 // picture is one that a document has under an ID: its bytes until it is
@@ -64,6 +67,10 @@ func (p *Pictures) Save(d *gofastcore.Document) error {
 // the first block that shows it. If that one is not wanted they are kept
 // for one that is.
 func (p *Pictures) Part(part *gofastcore.Part) error {
+	if p.drawings != nil {
+		p.drawings.Part(part)
+		return nil
+	}
 	for i := range part.Blocks {
 		b := &part.Blocks[i]
 		im := b.Image
@@ -141,6 +148,10 @@ func (p *Pictures) attached(id string) string {
 // Children saves the pictures of the documents embedded in the one whose
 // parts were given, to 64 levels deep, as the renderers write them.
 func (p *Pictures) Children(children []*gofastcore.Document) error {
+	if p.drawings != nil {
+		p.drawings.Children(children)
+		return nil
+	}
 	if p.depth >= 64 {
 		return nil
 	}

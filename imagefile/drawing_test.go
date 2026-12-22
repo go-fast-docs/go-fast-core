@@ -3,6 +3,7 @@ package imagefile
 import (
 	"bytes"
 	"encoding/binary"
+	"flag"
 	"strings"
 	"testing"
 
@@ -58,6 +59,34 @@ func TestDrawings(t *testing.T) {
 		for _, b := range d.Parts[0].Blocks[:2] {
 			if svg := strings.HasSuffix(b.Image.Src, ".svg"); svg != drawings || svg != (b.Image.MIME == svgType) || drawings && !strings.HasPrefix(b.Image.Href, "p/") {
 				t.Errorf("drawings %v: %+v", drawings, b.Image)
+			}
+		}
+	}
+}
+
+// TestDrawingsInPage: with -images data, the drawings in a web page are SVG,
+// and those in JSON are as they are stored.
+func TestDrawingsInPage(t *testing.T) {
+	for _, format := range []string{"html", "json", "markdown"} {
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		f, render := AddFlags(fs, ""), gofastcore.AddRenderFlags(fs)
+		if err := fs.Parse([]string{"-images", "data"}); err != nil {
+			t.Fatal(err)
+		}
+		mode, saver, err := f.Output(Target{Format: format}, render)
+		if err != nil || mode != gofastcore.ImagesData || (saver != nil) != (format == "html") {
+			t.Fatal(format, mode, saver, err)
+		}
+		wmf := func() []gofastcore.Part {
+			return []gofastcore.Part{{Blocks: []gofastcore.Block{block("a.wmf", rectangleWMF())}}}
+		}
+		d := &gofastcore.Document{Parts: wmf(), Children: []*gofastcore.Document{{Parts: wmf()}}}
+		if err := saver.Save(d, ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []gofastcore.Block{d.Parts[0].Blocks[0], d.Children[0].Parts[0].Blocks[0]} {
+			if svg := bytes.HasPrefix(b.Image.Data, []byte("<svg ")); svg != (format == "html") || svg != (b.Image.MIME == svgType) {
+				t.Errorf("%s: %s, %.20q", format, b.Image.MIME, b.Image.Data)
 			}
 		}
 	}
