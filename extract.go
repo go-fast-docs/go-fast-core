@@ -105,6 +105,16 @@ type Options struct {
 	// entry for every cell, so it is not given unless asked for.
 	Cells bool
 
+	// Rounded asks for the numbers of a spreadsheet's cells, and of a
+	// chart's values, as the document shows them: rounded by their number
+	// formats, 841 for a cell of 840.582 with the format "0". Without it a
+	// number is in its format, with its percent sign, currency, thousands
+	// and scaling, and has every digit it is stored with, up to the
+	// fifteen a spreadsheet keeps: 840.582 (numfmt.Format.Full). With it
+	// the digits not shown are in the output only if Cells is set too.
+	// Passed down to embedded documents, as Spans is.
+	Rounded bool
+
 	// UnusedMasters asks for the content of a presentation's masters,
 	// layouts and master pages that no slide or page uses (a template's),
 	// in the stored part as stored kind master (StoredMaster). They are

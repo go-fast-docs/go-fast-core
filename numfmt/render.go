@@ -168,10 +168,20 @@ func AppendGeneral(dst []byte, v float64) []byte {
 	}
 	var x decimal
 	x.set(v)
-	// Plain up to fifteen digits before the point. After it, plain if the
-	// number is at least 0.0001; smaller ones are plain while that takes
-	// no more than sixteen decimals, and down to a billionth.
-	if x.exp > 15 || x.exp < -8 || x.exp < -3 && x.n-x.exp > 16 {
+	return x.appendGeneral(dst)
+}
+
+// scientific reports whether the General format writes x in scientific
+// notation: it is plain up to fifteen digits before the point; after it,
+// plain if the number is at least 0.0001; smaller ones are plain while
+// that takes no more than sixteen decimals, and down to a billionth.
+func (x *decimal) scientific() bool {
+	return x.exp > 15 || x.exp < -8 || x.exp < -3 && x.n-x.exp > 16
+}
+
+// appendGeneral appends x, which is not zero, in the General format.
+func (x *decimal) appendGeneral(dst []byte) []byte {
+	if x.scientific() {
 		dst = append(dst, x.d[0])
 		if x.n > 1 {
 			dst = append(dst, '.')
@@ -212,8 +222,8 @@ func AppendGeneral(dst []byte, v float64) []byte {
 }
 
 // appendNumber renders v through a section of digit placeholders and
-// literal text.
-func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
+// literal text. full keeps the decimals there is no placeholder for.
+func (s *section) appendNumber(dst []byte, v float64, minus, full bool) []byte {
 	if s.intSlots+s.fracSlots+s.numSlots+s.denSlots == 0 && s.fixedDen == 0 {
 		// Text only: the number is not shown.
 		for _, t := range s.toks {
@@ -237,6 +247,19 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 	var whole, part, expDigits []byte
 	var num, den int64
 	expNeg := false
+	frac := s.fracSlots // the decimals written
+	if full && x.n > 0 && !s.exponent {
+		if s.fraction {
+			if !s.fractionExact(x) {
+				return s.appendInPlace(dst, &x, minus && v < 0)
+			}
+		} else if need := x.n - x.exp; need > frac {
+			if x.exp < 0 && x.scientific() {
+				return s.appendInPlace(dst, &x, minus && v < 0)
+			}
+			frac = need
+		}
+	}
 	switch {
 	case s.exponent:
 		// The exponent is a multiple of the number of integer
@@ -248,12 +271,15 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 		}
 		m := x
 		m.exp = x.exp - e
-		whole, part = m.fixed(scratch[:], s.fracSlots)
+		if full {
+			frac = max(frac, m.n-m.exp)
+		}
+		whole, part = m.fixed(scratch[:], frac)
 		if len(whole) > step {
 			// Rounding carried into another digit.
 			e += step
 			m.exp = x.exp - e
-			whole, part = m.fixed(scratch[:], s.fracSlots)
+			whole, part = m.fixed(scratch[:], frac)
 		}
 		if len(whole) == 0 {
 			whole = zero[:] // a mantissa always shows a digit
@@ -269,7 +295,7 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 			return AppendGeneral(dst, v)
 		}
 	default:
-		whole, part = x.fixed(scratch[:], s.fracSlots)
+		whole, part = x.fixed(scratch[:], frac)
 	}
 
 	// A minus sign is written for a negative number unless everything
@@ -293,6 +319,18 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 			fi++
 		}
 	}
+	// The decimals there is no placeholder for follow the last placeholder
+	// of the number, or the point where nothing follows it.
+	extra := part[min(s.fracSlots, len(part)):]
+	extraAfter := -1
+	if len(extra) > 0 {
+		pointShown = true
+		for i, t := range s.toks {
+			if t.kind == tokDigit || t.kind == tokPoint || t.kind == tokFracDigit {
+				extraAfter = i
+			}
+		}
+	}
 	hasFraction := num != 0
 	intIndex, fracIndex, expIndex := 0, 0, 0
 	var numText, denText [20]byte
@@ -302,7 +340,7 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 		denDigits = strconv.AppendInt(denText[:0], den, 10)
 	}
 	numIndex, denIndex := 0, 0
-	for _, t := range s.toks {
+	for i, t := range s.toks {
 		switch t.kind {
 		case tokLiteral:
 			dst = append(dst, t.text...)
@@ -370,8 +408,59 @@ func (s *section) appendNumber(dst []byte, v float64, minus bool) []byte {
 				dst = strconv.AppendInt(dst, int64(t.n), 10)
 			}
 		}
+		if i == extraAfter {
+			if t.kind == tokDigit {
+				dst = append(dst, '.') // the format has no point
+			}
+			dst = append(dst, extra...)
+		}
 	}
 	return dst
+}
+
+// appendInPlace appends x as the General format has it in place of the
+// section's placeholders, with the section's text around it.
+func (s *section) appendInPlace(dst []byte, x *decimal, minus bool) []byte {
+	first, last := -1, -1
+	for i, t := range s.toks {
+		switch t.kind {
+		case tokLiteral, tokPad:
+		default:
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if minus {
+		dst = append(dst, '-')
+	}
+	for i, t := range s.toks {
+		switch {
+		case i == first:
+			dst = x.appendGeneral(dst)
+		case i > first && i <= last:
+		case t.kind == tokPad:
+			dst = append(dst, ' ')
+		default:
+			dst = append(dst, t.text...)
+		}
+	}
+	return dst
+}
+
+// fractionExact reports whether the fraction the section shows for x is x,
+// to the fifteen digits x has.
+func (s *section) fractionExact(x decimal) bool {
+	var scratch [96]byte
+	whole, num, den, ok := s.fractionParts(&x, scratch[:])
+	if !ok || den == 0 {
+		return true // the number itself is written
+	}
+	w, _ := strconv.ParseFloat("0"+string(whole), 64)
+	var shown decimal
+	shown.set(w + float64(num)/float64(den))
+	return shown == x
 }
 
 // appendSlot writes what one digit placeholder shows. digits are the
@@ -566,9 +655,15 @@ func closestFraction(n, d, limit int64) (int64, int64) {
 
 // appendElapsed renders a duration: a number of days as hours, minutes
 // and seconds that do not wrap at a day.
-func (s *section) appendElapsed(dst []byte, v float64) []byte {
+// full writes what the format leaves out of it, to the millisecond.
+func (s *section) appendElapsed(dst []byte, v float64, full bool) []byte {
 	neg := v < 0
 	v = math.Abs(v)
+	if ms := v * 86400e3; full && ms <= 9e15 {
+		if t := int64(math.Floor(ms + 0.5)); !s.elapsedExact(t) {
+			return s.appendElapsedFull(dst, t, neg)
+		}
+	}
 	// The value is rounded to the seconds shown, with their decimals, or
 	// to the second if none are shown; minutes and hours are then whole
 	// parts of that, not rounded again.
@@ -635,6 +730,65 @@ func (s *section) appendElapsed(dst []byte, v float64) []byte {
 		case tokSecFrac:
 			dst = append(dst, '.')
 			dst = appendPadded(dst, fracPart, t.n)
+		}
+	}
+	return dst
+}
+
+// elapsedExact reports whether the section shows all of a duration of ms
+// milliseconds.
+func (s *section) elapsedExact(ms int64) bool {
+	if s.hasSecs {
+		step := int64(1000)
+		for i := 0; i < s.secDigits && step > 1; i++ {
+			step /= 10
+		}
+		return ms%step == 0
+	}
+	for _, t := range s.toks {
+		if t.kind == tokMinute || t.kind == tokElapsed && t.ch == 'm' {
+			return ms%60_000 == 0
+		}
+	}
+	return ms%3_600_000 == 0
+}
+
+// appendElapsedFull appends a duration of ms milliseconds as hours,
+// minutes, seconds and what is left (1:30:45.5) where the section has its
+// parts, with the section's text around it.
+func (s *section) appendElapsedFull(dst []byte, ms int64, neg bool) []byte {
+	first, last := -1, -1
+	for i, t := range s.toks {
+		if t.kind != tokLiteral && t.kind != tokPad {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if neg {
+		dst = append(dst, '-')
+	}
+	for i, t := range s.toks {
+		switch {
+		case i == first:
+			dst = appendPadded(dst, ms/3_600_000, 1)
+			dst = append(dst, ':')
+			dst = appendPadded(dst, ms/60_000%60, 2)
+			dst = append(dst, ':')
+			dst = appendPadded(dst, ms/1000%60, 2)
+			if rest := ms % 1000; rest != 0 {
+				dst = append(dst, '.')
+				dst = appendPadded(dst, rest, 3)
+				for dst[len(dst)-1] == '0' {
+					dst = dst[:len(dst)-1]
+				}
+			}
+		case i > first && i <= last:
+		case t.kind == tokPad:
+			dst = append(dst, ' ')
+		default:
+			dst = append(dst, t.text...)
 		}
 	}
 	return dst

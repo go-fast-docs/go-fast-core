@@ -14,6 +14,8 @@
 ./numfmt FuzzNumFmt
 ./numfmt FuzzWhole
 ./numfmt FuzzCache
+./numfmt FuzzFull
+./numfmt FuzzUnround
 ./headercode FuzzText
 ./ziprecover FuzzRecover
 ./inflate FuzzZlib
