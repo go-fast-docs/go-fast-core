@@ -3,7 +3,7 @@
 # Each runs for 20 seconds on every pull request and push to main that
 # changes code (.github/workflows/ci.yml, which fails when a fuzz target
 # in the code is not listed here), and for 10 minutes on the days the
-# scheduled run is due (twice a week at most), going on from what earlier
+# scheduled run is due (once a week at most), going on from what earlier
 # runs found (.github/workflows/nightly.yml).
 . FuzzDocumentJSON
 . FuzzJSONMatchesEncodingJSON
