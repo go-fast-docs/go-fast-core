@@ -1,2 +1,0 @@
-- **A stream of a compound file is read in runs.** `cfb.Stream.ReadAt` asked the file for each sector of 512 bytes by itself, a call of the system each; sectors that follow each other, as most do, are now one read. Of 200 `.ppt` files read by go-fast-msbin the command takes 15 % less time, of 200 `.doc` files 10 %, of 200 `.xls` files 6 %; what is read is the same.
-  - New `TestRunsAreReadAtOnce`; it failed before the change (196 reads of 100,000 bytes).
