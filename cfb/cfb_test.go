@@ -475,3 +475,49 @@ func TestReadsOnPastDamage(t *testing.T) {
 		t.Errorf("no directory: %v", err)
 	}
 }
+
+// countReads counts the reads of a file.
+type countReads struct {
+	r io.ReaderAt
+	n int
+}
+
+func (c *countReads) ReadAt(p []byte, off int64) (int, error) {
+	c.n++
+	return c.r.ReadAt(p, off)
+}
+
+// TestRunsAreReadAtOnce: sectors that follow each other in the file are
+// one read, and what is read is the same from any place.
+func TestRunsAreReadAtOnce(t *testing.T) {
+	want := content(100_000, 5)
+	for name, build := range map[string]func(map[string][]byte) []byte{"512": cfbtest.Compound, "4096": cfbtest.CompoundV4} {
+		data := build(map[string][]byte{"a": want, "b": content(9000, 2)})
+		c := &countReads{r: bytes.NewReader(data)}
+		f, err := cfb.Open(c, int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := f.Open("a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.n = 0
+		got := make([]byte, len(want))
+		if _, err := s.ReadAt(got, 0); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("sectors of %s bytes: %v", name, err)
+		}
+		if c.n != 1 {
+			t.Errorf("sectors of %s bytes: %d reads of 100,000 bytes in sectors that follow each other, want 1", name, c.n)
+		}
+		for _, off := range []int64{1, 511, 512, 4097, 99_999} {
+			for _, n := range []int{1, 512, 5000} {
+				b := make([]byte, n)
+				m, _ := s.ReadAt(b, off)
+				if !bytes.Equal(b[:m], want[off:min(int(off)+n, len(want))]) {
+					t.Errorf("sectors of %s bytes: other bytes at %d, %d long", name, off, n)
+				}
+			}
+		}
+	}
+}

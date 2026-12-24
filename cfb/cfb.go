@@ -451,7 +451,14 @@ func (s *Stream) ReadAt(p []byte, off int64) (int, error) {
 	n := 0
 	for n < len(p) && off < s.size {
 		index, within := off>>s.shift, off&(int64(1)<<s.shift-1)
-		chunk := min(int64(len(p)-n), int64(1)<<s.shift-within, s.size-off)
+		// Sectors that follow each other in the file, as most do, are
+		// read at once: each read of a file is a call of the system.
+		want := min(int64(len(p)-n), s.size-off)
+		chunk := int64(1)<<s.shift - within
+		for i := index; chunk < want && int64(s.sectors[i+1]) == int64(s.sectors[i])+1; i++ {
+			chunk += int64(1) << s.shift
+		}
+		chunk = min(chunk, want)
 		var got int
 		var err error
 		if s.short {
