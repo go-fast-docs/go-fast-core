@@ -29,6 +29,7 @@ package clean
 import (
 	"bytes"
 	"encoding/binary"
+	"math/bits"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -220,9 +221,11 @@ const MaxLabel = 4 << 10
 func kept(b []byte, flags Flags) int {
 	i := 0
 	for i < len(b) {
-		i += printable(b[i:])
-		if i == len(b) {
-			break
+		if b[i] < 0x80 { // else a call for each character of a text beyond ASCII
+			i += printable(b[i:])
+			if i == len(b) {
+				break
+			}
 		}
 		c := b[i]
 		switch {
@@ -276,8 +279,8 @@ func printable(b []byte) int {
 		// last two by the borrow of a subtraction, which is exact for
 		// the lowest such byte and that is all that is asked.
 		y := x ^ (0x7F * ones)
-		if (x|(x-0x20*ones)|(y-ones)&^y)&highs != 0 {
-			break
+		if bad := (x | (x - 0x20*ones) | (y-ones)&^y) & highs; bad != 0 {
+			return n + bits.TrailingZeros64(bad)>>3
 		}
 		n += 8
 	}

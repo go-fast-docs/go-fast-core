@@ -45,6 +45,7 @@
 ./rfc822 FuzzHeader
 ./rfc822 FuzzBody
 ./rfc822 FuzzMIME
+./blocktext FuzzRun
 ./blocktext FuzzBuilder
 ./blocktext FuzzPairs
 ./blocktext FuzzShown
