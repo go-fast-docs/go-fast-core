@@ -26,6 +26,8 @@ package blocktext
 
 import (
 	"bytes"
+	"encoding/binary"
+	"math/bits"
 	"slices"
 	"unicode"
 	"unicode/utf8"
@@ -647,23 +649,7 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 			// collapsing would leave, and nothing after it can take it. A
 			// run of printable ASCII, most text, is copied as it is.
 			// Another run is cleaned, all of it at once.
-			j, plain := i, true
-			for j < len(t) {
-				d := t[j]
-				if isPlain[d] {
-					j++
-					continue
-				}
-				if d == ' ' && j > i && j+1 < len(t) && !(isSpace[t[j+1]] && spaceLen(t, j+1) > 0) {
-					j++
-					continue
-				}
-				if isSpace[d] && spaceLen(t, j) > 0 {
-					break
-				}
-				plain = false
-				j++
-			}
+			j, plain := run(t, i)
 			if plain {
 				b.write()
 				b.buf = append(b.buf, t[i:j]...)
@@ -745,6 +731,61 @@ func (b *Builder) appendModes(t []byte, m Mode) {
 			b.space()
 		}
 	}
+}
+
+// run returns the end of the run of text at t[i], which is not white space
+// (see appendModes), and whether all of it is printable ASCII. It takes
+// eight bytes at a time where it can, and looks alone at each byte that is
+// not printable ASCII and at each space with white space or the end of the
+// eight after it.
+func run(t []byte, i int) (j int, plain bool) {
+	const ones, highs = 0x0101010101010101, 0x8080808080808080
+	j, plain = i, true
+	for j < len(t) {
+		for len(t)-j >= 8 {
+			x := binary.LittleEndian.Uint64(t[j:])
+			v := x &^ highs
+			// The high bit of each byte that is a space, for one below
+			// 0x80, by sums that carry out of no byte; and of each byte that
+			// is not printable ASCII, or a space with another after it.
+			spaces := ^((v ^ 0x20*ones) + 0x7F*ones) & highs
+			bad := (x | ^(v + 0x60*ones) | (v + ones) | spaces&(spaces>>8)) & highs
+			if bad == 0 {
+				// A space at the end is left for the next eight, which
+				// have what follows it.
+				j += 8 - int(spaces>>63)
+				continue
+			}
+			n := bits.TrailingZeros64(bad) &^ 7
+			// The space before the byte, if there is one, is left too.
+			j += n>>3 - int(spaces<<8>>n>>7&1)
+			break
+		}
+		// The byte the eight end at, or those at the end of t. After a
+		// character beyond ASCII come others, mostly: they are passed over
+		// here.
+		for j < len(t) {
+			d := t[j]
+			if d >= 0x80 && (d != 0xE2 || spaceLen(t, j) == 0) {
+				plain = false
+				j++
+				continue
+			}
+			switch {
+			case isPlain[d]:
+			case d == ' ' && j > i && j+1 < len(t) && !(isSpace[t[j+1]] && spaceLen(t, j+1) > 0):
+			case isSpace[d]:
+				return j, plain
+			default:
+				plain = false
+			}
+			j++
+			if len(t)-j >= 8 {
+				break
+			}
+		}
+	}
+	return j, plain
 }
 
 // cleanAppend is clean.AppendCounts, counting what it is given when a
