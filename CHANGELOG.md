@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.15.2 (2026-12-25)
+
+- **Text of blocks built faster.** `blocktext.Builder.Append` finds where a run of text ends eight bytes at a time instead of one: text of real files is appended 17 to 30% faster, accented French and German text 31%. The result is the same.
+  - New `TestRun` and `FuzzRun`, against the search a byte at a time, and a `BenchmarkAppend` case of words of changing lengths: a short sentence repeated, as in the other cases, is up to half slower with the new search, which no real text was.
+- **`clean.Append` faster on text beyond ASCII**, by about half for Chinese and Japanese: no call is made for each character.
+
 ## v0.15.1 (2026-12-24)
 
 - **A stream of a compound file is read in runs.** `cfb.Stream.ReadAt` asked the file for each sector of 512 bytes by itself, a call of the system each; sectors that follow each other, as most do, are now one read. Of 200 `.ppt` files read by go-fast-msbin the command takes 15 % less time, of 200 `.doc` files 10 %, of 200 `.xls` files 6 %; what is read is the same.
