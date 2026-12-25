@@ -1,3 +1,0 @@
-- **Text of blocks built faster.** `blocktext.Builder.Append` finds where a run of text ends eight bytes at a time instead of one: text of real files is appended 17 to 30% faster, accented French and German text 31%. The result is the same.
-  - New `TestRun` and `FuzzRun`, against the search a byte at a time, and a `BenchmarkAppend` case of words of changing lengths: a short sentence repeated, as in the other cases, is up to half slower with the new search, which no real text was.
-- **`clean.Append` faster on text beyond ASCII**, by about half for Chinese and Japanese: no call is made for each character.
