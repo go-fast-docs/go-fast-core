@@ -50,6 +50,7 @@
 ./blocktext FuzzPairs
 ./blocktext FuzzShown
 ./fieldcode FuzzType
+./formula FuzzTokens
 ./oleobject FuzzObject
 ./numbering FuzzNumbering
 ./opc FuzzOwnParts

@@ -1,0 +1,9 @@
+- **Code that two or more libraries had a copy of is here once.** Nothing the libraries give changes with it, but for the equations below.
+  - New package `loss`: what a reading left out, cut or changed, counted and worded (go-fast-ooxml's, go-fast-msbin's, go-fast-html's and go-fast-xml's `internal/warn`). A library gives its own bounds with `NewCap`.
+  - New package `grid`: the tables of a worksheet from its cells (go-fast-ooxml's and go-fast-msbin's).
+  - New package `formula`: what the compiled formulas of .xls and .xlsb files share, with the table of functions (go-fast-ooxml's and go-fast-msbin's). New fuzz target `FuzzTokens`.
+  - New package `input`: the caller's reader, whose error is kept (go-fast-email's, go-fast-msbin's, go-fast-odf's and go-fast-ooxml's).
+  - New package `mathtext`: which arguments of an equation need parentheses (go-fast-ooxml's and go-fast-msbin's). The two differed in one thing: go-fast-msbin wrote `√(|x|)` where go-fast-ooxml wrote `√|x|`; both now write the second.
+  - `fieldcode.Words` and `fieldcode.Symbol`: the words of a field's instruction, and the character a SYMBOL field shows (go-fast-msbin's, go-fast-ooxml's and go-fast-rtf's).
+  - `ListStyleLevel`: the level that a built-in list style of Word names (go-fast-msbin's and go-fast-ooxml's).
+  - For commands: `AddTimeoutFlag`, `StartFile`, `TimeoutError` and `DefaultTimeout` (all nine commands'), and `HeldOutput` (go-fast-msbin's and go-fast-ooxml's).
