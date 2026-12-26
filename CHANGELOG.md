@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.15.3 (2026-12-26)
+
+- **`cfb`: a short stream is read where the container of the short streams ends inside its last sector.** Some programs state the container's length without the padding of its last 64 bytes, and the stream in that sector was refused as damaged, though every byte of it is there: an `.xls` file of this kind was not read at all (#194). What a stream has in a sector must now lie within the container, not the whole of the sector; a stream with a byte outside the container is refused as before.
+  - New `TestContainerEndsInsideASector`; it failed before the change.
+
 ## v0.15.2 (2026-12-25)
 
 - **Text of blocks built faster.** `blocktext.Builder.Append` finds where a run of text ends eight bytes at a time instead of one: text of real files is appended 17 to 30% faster, accented French and German text 31%. The result is the same.

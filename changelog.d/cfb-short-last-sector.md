@@ -1,2 +1,0 @@
-- **`cfb`: a short stream is read where the container of the short streams ends inside its last sector.** Some programs state the container's length without the padding of its last 64 bytes, and the stream in that sector was refused as damaged, though every byte of it is there: an `.xls` file of this kind was not read at all (#194). What a stream has in a sector must now lie within the container, not the whole of the sector; a stream with a byte outside the container is refused as before.
-  - New `TestContainerEndsInsideASector`; it failed before the change.
