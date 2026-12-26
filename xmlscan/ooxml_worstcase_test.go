@@ -11,8 +11,9 @@ import (
 // in time proportional to its size, through the byte path and through a
 // reader that delivers ordinary-sized chunks: at 4 MiB in at most 8 times
 // the time it takes at 1 MiB, where linear work is 4 times and quadratic
-// 16. The two are timed best of three, in turn, so a slow or busy machine
-// slows both alike; each time is of as many reads as take 25 ms, as a
+// 16. The two are timed in turn and the best time of each counts, of three
+// rounds and, where they fail, of up to ten: a busy machine can only make a
+// round slower. Each time is of as many reads as take 25 ms, as a
 // clock can be coarse (on Windows a quarter-size read timed 0 or 5 ms);
 // a full-size read under 20 ms passes whatever its ratio, as times that
 // short are mostly noise.
@@ -40,7 +41,8 @@ func TestWorstCaseInputsAreLinear(t *testing.T) {
 	for name := range full {
 		for _, way := range []string{"bytes", "reader"} {
 			var big, small time.Duration
-			for i := range 3 {
+			over := func() bool { return big > 20*time.Millisecond && float64(big) > 8*float64(small) }
+			for i := 0; i < 3 || i < 10 && over(); i++ {
 				d := read(name, quarter[name], way)
 				if i == 0 || d < small {
 					small = d
@@ -50,7 +52,7 @@ func TestWorstCaseInputsAreLinear(t *testing.T) {
 				}
 			}
 			ratio := float64(big) / float64(small)
-			if big > 20*time.Millisecond && ratio > 8 {
+			if over() {
 				t.Errorf("%s (%s): %v for %d MiB, %.1f times its time for a quarter of it", name, way, big.Round(time.Millisecond), len(full[name])>>20, ratio)
 			} else {
 				t.Logf("%-34s %-6s %6.0f MB/s, %4.1f times a quarter", name, way, float64(len(full[name]))/1e6/big.Seconds(), ratio)

@@ -116,8 +116,8 @@ func TestStringMapC1(t *testing.T) {
 				t.Errorf("flags %d: Source(%d) = %d, want %d", c.flags, k, got, want)
 			}
 		}
-		if s2, removed, _ := StringMap(in, c.flags); s2 != s || removed != 1 {
-			t.Errorf("StringMap: %q, %d removed", s2, removed)
+		if s2, n2, _ := StringMapCounts(in, c.flags); s2 != s || n2.Removed != 1 {
+			t.Errorf("StringMapCounts: %q, %d removed", s2, n2.Removed)
 		}
 	}
 }

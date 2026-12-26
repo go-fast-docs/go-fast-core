@@ -121,7 +121,7 @@ jobs:
   # another in one job. Until 2026-12-13 each target had a job of its own,
   # 44 jobs, each billed as a full minute or more for 20 seconds of
   # fuzzing and each waiting for a runner of its own. The list is the one
-  # the Nightly workflow fuzzes; this file had a copy of it.
+  # the Weekly workflow fuzzes; this file had a copy of it.
   # inflate, ziprecover, charset, xmlscan and cfb read untrusted input for
   # every library in the series; numfmt shows every cell.
   fuzz:

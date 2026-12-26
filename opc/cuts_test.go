@@ -86,11 +86,11 @@ func TestRecovered(t *testing.T) {
 	if open(t, data, noLimits).Recovered() != nil {
 		t.Error("a sound archive was recovered")
 	}
-	dir := bytes.Index(data, []byte("PK\x01\x02"))
-	if dir < 0 {
+	before, _, ok := bytes.Cut(data, []byte("PK\x01\x02"))
+	if !ok {
 		t.Fatal("no directory")
 	}
-	p := open(t, data[:dir], noLimits)
+	p := open(t, before, noLimits)
 	if p.Recovered() == nil {
 		t.Fatal("not recovered")
 	}

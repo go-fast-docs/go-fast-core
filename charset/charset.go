@@ -28,6 +28,7 @@ package charset
 
 import (
 	"bytes"
+	"maps"
 	"sort"
 	"unicode/utf8"
 )
@@ -415,12 +416,8 @@ var extraLabels = map[string]Encoding{
 // The labels of singlebyte.go and the extra ones are looked up with the
 // others.
 func init() {
-	for l, e := range singleLabels {
-		labels[l] = e
-	}
-	for l, e := range extraLabels {
-		labels[l] = e
-	}
+	maps.Copy(labels, singleLabels)
+	maps.Copy(labels, extraLabels)
 }
 
 // Map takes offsets in the decoded text back to offsets in the source.
@@ -455,10 +452,7 @@ func (m *Map) Source(dec int) int64 {
 	if m.identity {
 		return m.base + int64(dec)
 	}
-	i := sort.Search(len(m.cps), func(i int) bool { return m.cps[i].dec > dec }) - 1
-	if i < 0 {
-		i = 0
-	}
+	i := max(sort.Search(len(m.cps), func(i int) bool { return m.cps[i].dec > dec })-1, 0)
 	c := m.cps[i]
 	if m.last.dec > c.dec && m.last.dec <= dec {
 		c = m.last

@@ -8,7 +8,7 @@ import (
 )
 
 func fill(p *Part, n int, sev Severity) {
-	for i := 0; i < n; i++ {
+	for range n {
 		p.Warn(sev, "x.many", "many")
 	}
 }
@@ -40,7 +40,7 @@ func TestPartWarnCap(t *testing.T) {
 
 func TestDocumentWarnCap(t *testing.T) {
 	d := New("txt")
-	for i := 0; i < 5*MaxWarnings; i++ {
+	for range 5 * MaxWarnings {
 		d.Warn(SeverityInfo, "x.many", "many")
 	}
 	if len(d.Warnings) != MaxWarnings+1 {
@@ -105,7 +105,7 @@ func TestWarnCapAfterDirectAppend(t *testing.T) {
 	}
 	// A list filled past the bound by direct appends alone gets a summary.
 	var q Part
-	for i := 0; i < MaxWarnings+5; i++ {
+	for range MaxWarnings + 5 {
 		q.Warnings = append(q.Warnings, Warning{Code: "x.direct", Severity: SeverityInfo})
 	}
 	q.Warn(SeverityWarning, "x.over", "over")
@@ -169,7 +169,7 @@ func BenchmarkWarnPastCap(b *testing.B) {
 func TestWarnCapForeignSummary(t *testing.T) {
 	d := New("txt")
 	d.Warnings = append(d.Warnings, Warning{Code: WarnWarningsOmitted, Severity: SeverityError, Message: "500 more warnings are not listed; at most 1000 are kept per part"})
-	for i := 0; i < MaxWarnings; i++ {
+	for range MaxWarnings {
 		d.Warn(SeverityInfo, "x.many", "many")
 	}
 	if len(d.Warnings) != MaxWarnings+1 {
@@ -208,7 +208,7 @@ func TestWarnCapCountStops(t *testing.T) {
 	fill(&p, MaxWarnings, SeverityInfo)
 	p.Warn(SeverityInfo, "x", "x")
 	p.Warnings[MaxWarnings].Message = "999999998 more warnings are not listed; at most 1000 are kept per part"
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		p.Warn(SeverityInfo, "x", "x")
 	}
 	if got := omittedCount(p.Warnings[MaxWarnings].Message); got != 999999999 {
@@ -219,7 +219,7 @@ func TestWarnCapCountStops(t *testing.T) {
 // A part's summary that lands in a document's list is not the document's.
 func TestWarnCapPartSummaryInDocument(t *testing.T) {
 	d := New("txt")
-	for i := 0; i < MaxWarnings; i++ {
+	for range MaxWarnings {
 		d.Warn(SeverityInfo, "x.many", "many")
 	}
 	d.Warnings = append(d.Warnings, Warning{Code: WarnWarningsOmitted, Severity: SeverityError, Message: "500 more warnings are not listed; at most 1000 are kept per part"})
@@ -235,7 +235,7 @@ func TestWarnCapPartSummaryInDocument(t *testing.T) {
 func TestWarnCapAlternatingSteps(t *testing.T) {
 	var p Part
 	fill(&p, MaxWarnings+1, SeverityInfo)
-	for i := 0; i < 200000; i++ {
+	for range 200000 {
 		p.Warnings = append(p.Warnings, Warning{Code: "x.direct", Severity: SeverityInfo})
 		p.Warn(SeverityInfo, "x.over", "over")
 	}

@@ -250,9 +250,7 @@ func TestAgainstEncodingXML(t *testing.T) {
 		work     = make(chan string)
 	)
 	for range runtime.GOMAXPROCS(0) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for path := range work {
 				data, err := os.ReadFile(path)
 				if err != nil {
@@ -286,7 +284,7 @@ func TestAgainstEncodingXML(t *testing.T) {
 					mu.Unlock()
 				}
 			}
-		}()
+		})
 	}
 	for _, f := range files {
 		work <- f
@@ -334,7 +332,7 @@ func TestCharacterReferencesWithLeadingZeros(t *testing.T) {
 		"&#0000000000001114112;", "&#x00000000000000D800;", "&#00000000000000;", // not characters
 		"&#000000000", "&#00000000000000 65;", "&#0000000000000g;", "&#;", "&#x;", // not references
 	} {
-		for pad := 0; pad < 40; pad++ {
+		for pad := range 40 {
 			before := strings.Repeat("x", pad)
 			for _, doc := range []string{
 				"<a>" + before + ref + "</a>",

@@ -41,7 +41,7 @@ func wholeCodes(t testing.TB) []string {
 	for sc.Scan() {
 		add(strings.SplitN(sc.Text(), "\t", 2)[0])
 	}
-	for id := 0; id < 200; id++ {
+	for id := range 200 {
 		add(Builtin(id))
 	}
 	for _, c := range []string{
@@ -63,7 +63,7 @@ func wholeValues() []float64 {
 		vs = append(vs, n, -n, n+0.5, -n-0.25)
 	}
 	r := rand.New(rand.NewPCG(5, 6))
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		v := math.Trunc(math.Pow(10, r.Float64()*15))
 		if r.IntN(2) == 0 {
 			v = -v

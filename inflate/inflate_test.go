@@ -162,7 +162,7 @@ func samples() map[string][]byte {
 		skewed = append(skewed, ' ')
 	}
 	var letters []byte
-	for i := 0; i < 5000; i++ {
+	for range 5000 {
 		letters = append(letters, "eeeeeeeetttttaaaooinshrdlu"[rng.Intn(26)])
 	}
 	return map[string][]byte{

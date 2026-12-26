@@ -591,7 +591,7 @@ func (s *section) fractionParts(x *decimal, scratch []byte) (whole []byte, num, 
 	if carry {
 		// The fraction rounded up to one: it joins the whole part.
 		num = 0
-		whole = increment(scratch, w)
+		whole = increment(w)
 		return whole, num, den, true
 	}
 	if len(w) == 0 && num == 0 {
@@ -602,7 +602,7 @@ func (s *section) fractionParts(x *decimal, scratch []byte) (whole []byte, num, 
 }
 
 // increment adds one to a string of decimal digits.
-func increment(scratch, digits []byte) []byte {
+func increment(digits []byte) []byte {
 	out := make([]byte, len(digits)+1)
 	copy(out[1:], digits)
 	out[0] = '0'

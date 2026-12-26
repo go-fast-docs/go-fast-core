@@ -73,16 +73,6 @@ func WithTextBudgetFor(ctx context.Context, limits Limits, size int64) (context.
 	return context.WithValue(ctx, textBudgetKey{}, b), b
 }
 
-// WithTextBudget is WithTextBudgetFor for a document whose size is not
-// known.
-//
-// Deprecated: the default limit grows with the size of the input, and
-// this gives that of an empty one, which cuts large files short. Use
-// WithTextBudgetFor.
-func WithTextBudget(ctx context.Context, limits Limits) (context.Context, *TextBudget) {
-	return WithTextBudgetFor(ctx, limits, 0)
-}
-
 // TextBudgetFrom returns the budget ctx carries, or nil.
 func TextBudgetFrom(ctx context.Context) *TextBudget {
 	b, _ := ctx.Value(textBudgetKey{}).(*TextBudget)

@@ -91,7 +91,7 @@ func compound(streams map[string][]byte, shift int) []byte {
 		}
 		n.start = uint32(len(miniFAT))
 		count := (len(n.data) + short - 1) / short
-		for i := 0; i < count; i++ {
+		for i := range count {
 			next := uint32(len(miniFAT) + 1)
 			if i == count-1 {
 				next = endOfChain
@@ -133,7 +133,7 @@ func compound(streams map[string][]byte, shift int) []byte {
 	next := 0
 	take := func(n int, mark uint32) uint32 {
 		first := uint32(next)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			switch {
 			case mark != 0:
 				fat[next] = mark
@@ -182,7 +182,7 @@ func compound(streams map[string][]byte, shift int) []byte {
 	le.PutUint32(head[64:], uint32(miniFATSectors))
 	le.PutUint32(head[68:], firstDIF)
 	le.PutUint32(head[72:], uint32(difSectors))
-	for i := 0; i < 109; i++ {
+	for i := range 109 {
 		v := uint32(free)
 		if i < fatSectors {
 			v = firstFAT + uint32(i)

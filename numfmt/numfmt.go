@@ -263,21 +263,21 @@ func parseSection(code string) (section, bool) {
 			i = j
 		case c == '\\':
 			if i+1 < len(code) {
-				_, size := decodeRune(code[i+1:])
+				size := firstLen(code[i+1:])
 				literal(code[i+1 : i+1+size])
 				i += size
 			}
 		case c == '_':
 			// Space as wide as the next character.
 			if i+1 < len(code) {
-				_, size := decodeRune(code[i+1:])
+				size := firstLen(code[i+1:])
 				i += size
 			}
 			toks = append(toks, token{kind: tokPad})
 		case c == '*':
 			// The next character repeated to fill the cell: layout only.
 			if i+1 < len(code) {
-				_, size := decodeRune(code[i+1:])
+				size := firstLen(code[i+1:])
 				i += size
 			}
 		case c == '[':
@@ -369,7 +369,7 @@ func parseSection(code string) (section, bool) {
 			toks = append(toks, t)
 			i = j - 1
 		default:
-			_, size := decodeRune(code[i:])
+			size := firstLen(code[i:])
 			literal(code[i : i+size])
 			i += size - 1
 		}
@@ -422,11 +422,11 @@ func isDateLetter(c byte) bool {
 	return false
 }
 
-// decodeRune returns the length of the first character of s, without
+// firstLen returns the length of the first character of s, without
 // importing a table: only the length is needed.
-func decodeRune(s string) (rune, int) {
+func firstLen(s string) int {
 	if s == "" {
-		return 0, 0
+		return 0
 	}
 	c := s[0]
 	size := 1
@@ -441,7 +441,7 @@ func decodeRune(s string) (rune, int) {
 	if size > len(s) {
 		size = len(s)
 	}
-	return rune(c), size
+	return size
 }
 
 func parseCond(s string) (cond, bool) {
@@ -576,7 +576,7 @@ func (s *section) numberLayout() {
 	// thousands; straight after the last placeholder each divides the
 	// value by a thousand; anywhere else they are characters.
 	out := toks[:0]
-	for i := 0; i < len(toks); i++ {
+	for i := range toks {
 		t := toks[i]
 		if t.kind != tokLiteral || t.ch != ',' {
 			out = append(out, t)

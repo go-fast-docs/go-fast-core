@@ -8,32 +8,6 @@ import "unicode/utf8"
 // every change to the text moves its spans, and doing that in one place
 // keeps the offsets right in all of them.
 
-// AppendSpan appends s to spans, or extends the last span to s.End when s
-// starts where that span ends and carries the same style, link and
-// display reasons: a run of text read in pieces with the same properties
-// is one span. An empty s (Start >= End) is not appended.
-func AppendSpan(spans []Span, s Span) []Span {
-	if s.Start >= s.End || extendLastSpan(spans, s) {
-		return spans
-	}
-	return append(spans, s)
-}
-
-// extendLastSpan extends the last of spans to s.End, and reports true,
-// when s starts where it ends and carries the same style, link and
-// display reasons. A reader that does more for a new span than append it
-// (charge its link to a budget) calls it first; spans may be the spans of
-// one paragraph, a part of a longer slice.
-func extendLastSpan(spans []Span, s Span) bool {
-	if n := len(spans); n > 0 {
-		if last := &spans[n-1]; last.End == s.Start && last.Style == s.Style && last.Href == s.Href && last.Anchor == s.Anchor && last.Display == s.Display {
-			last.End = max(last.End, s.End)
-			return true
-		}
-	}
-	return false
-}
-
 // AppendSpansShifted appends to dst the spans moved n bytes: n is where
 // their text now starts in the text they were joined to (a block appended
 // after another and a separator), or the length of text put before them,

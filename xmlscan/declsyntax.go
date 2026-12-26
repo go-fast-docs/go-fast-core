@@ -1,5 +1,7 @@
 package xmlscan
 
+import "slices"
+
 import "bytes"
 
 // The syntax of the XML declaration and of the document type declaration
@@ -405,10 +407,8 @@ func (p *syntax) attlistDecl() bool {
 }
 
 func (p *syntax) attType() bool {
-	for _, w := range []string{"CDATA", "IDREFS", "IDREF", "ID", "ENTITIES", "ENTITY", "NMTOKENS", "NMTOKEN"} {
-		if p.keyword(w) {
-			return true
-		}
+	if slices.ContainsFunc([]string{"CDATA", "IDREFS", "IDREF", "ID", "ENTITIES", "ENTITY", "NMTOKENS", "NMTOKEN"}, p.keyword) {
+		return true
 	}
 	notation := p.keyword("NOTATION")
 	if notation && !p.s() {

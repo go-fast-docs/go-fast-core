@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -98,7 +99,7 @@ func Write(root *Node) []byte {
 		}
 		it.start = uint32(len(miniFAT))
 		count := (it.size + short - 1) / short
-		for i := 0; i < count; i++ {
+		for i := range count {
 			next := uint32(len(miniFAT) + 1)
 			if i == count-1 {
 				next = endOfChain
@@ -143,7 +144,7 @@ func Write(root *Node) []byte {
 			return endOfChain
 		}
 		first := uint32(next)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			switch {
 			case mark != 0:
 				fat[next] = mark
@@ -184,7 +185,7 @@ func Write(root *Node) []byte {
 	le.PutUint32(head[64:], uint32(miniFATSectors))
 	le.PutUint32(head[68:], firstDIF)
 	le.PutUint32(head[72:], uint32(difSectors))
-	for i := 0; i < 109; i++ {
+	for i := range 109 {
 		v := uint32(freeSector)
 		if i < fatSectors {
 			v = firstFAT + uint32(i)
@@ -195,7 +196,7 @@ func Write(root *Node) []byte {
 	// each end with the number of the next.
 	for i := 0; i < difSectors; i++ {
 		sec := at(firstDIF + uint32(i))
-		for k := 0; k < perSector-1; k++ {
+		for k := range perSector - 1 {
 			v, which := uint32(freeSector), 109+i*(perSector-1)+k
 			if which < fatSectors {
 				v = firstFAT + uint32(which)
@@ -380,12 +381,12 @@ func (f *File) Export(limit int64, path ...string) ([]byte, int64, error) {
 }
 
 func joinPath(path []string) string {
-	out := ""
+	var out strings.Builder
 	for i, p := range path {
 		if i > 0 {
-			out += "/"
+			out.WriteString("/")
 		}
-		out += p
+		out.WriteString(p)
 	}
-	return out
+	return out.String()
 }

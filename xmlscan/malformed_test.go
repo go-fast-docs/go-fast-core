@@ -379,7 +379,7 @@ func TestValidChars(t *testing.T) {
 	}
 	for c := 0x80; c < 0x100; c++ {
 		for d := 0x00; d < 0x100; d += 0x0F {
-			for e := 0x00; e < 0x100; e++ {
+			for e := range 0x100 {
 				for _, b := range [][]byte{{byte(c), byte(d), byte(e)}, {'a', byte(c), byte(d), byte(e), 'b'}, {byte(c), 0xBF, byte(e)}, {byte(c), byte(d)}} {
 					check(b)
 				}

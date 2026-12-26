@@ -90,7 +90,7 @@ func TestMarkdownFootnoteIsAParagraph(t *testing.T) {
 	if md != want {
 		t.Errorf("Markdown\n got %q\nwant %q", md, want)
 	}
-	for _, line := range strings.Split(md, "\n") {
+	for line := range strings.SplitSeq(md, "\n") {
 		if strings.HasPrefix(line, "[^") {
 			t.Errorf("a footnote definition: %q", line)
 		}

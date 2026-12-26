@@ -29,7 +29,7 @@ func TestShortDigitsAreTheLongDigits(t *testing.T) {
 	// Whole numbers and numbers with decimals, of every size it takes,
 	// and the numbers next to them in binary.
 	rng := rand.New(rand.NewPCG(1, 2))
-	for i := 0; i < 2_000_000; i++ {
+	for range 2_000_000 {
 		digits := 1 + rng.IntN(15)
 		limit := uint64(math.Pow10(digits))
 		w := rng.Uint64N(limit)
@@ -41,7 +41,7 @@ func TestShortDigitsAreTheLongDigits(t *testing.T) {
 		}
 	}
 	// Sums and products, which miss the decimal they look like.
-	for i := 0; i < 1_000_000; i++ {
+	for range 1_000_000 {
 		a, b := float64(rng.IntN(100000))/100, float64(rng.IntN(100000))/1000
 		count(a + b)
 		count(a * b)
@@ -49,7 +49,7 @@ func TestShortDigitsAreTheLongDigits(t *testing.T) {
 		count(a / 3)
 	}
 	// Any number at all.
-	for i := 0; i < 2_000_000; i++ {
+	for range 2_000_000 {
 		v := math.Abs(math.Float64frombits(rng.Uint64()))
 		count(v)
 	}

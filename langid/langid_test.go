@@ -25,7 +25,7 @@ func specification(t testing.TB) []row {
 		t.Fatal(err)
 	}
 	var rows []row
-	for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}

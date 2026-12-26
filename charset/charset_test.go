@@ -200,7 +200,7 @@ func TestDecodeLongDoubleByte(t *testing.T) {
 	// Several checkpoints of mixed one- and two-byte characters.
 	var src []byte
 	var starts []int
-	for i := 0; i < 6000; i++ {
+	for i := range 6000 {
 		starts = append(starts, len(src))
 		if i%3 == 0 {
 			src = append(src, 'a')

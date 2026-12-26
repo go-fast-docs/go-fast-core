@@ -22,13 +22,13 @@ import (
 // are not used, so nothing is lost.
 func ParamsRelaxed(raw []byte) (string, map[string]string) {
 	s := string(clean.TrimSpaceBytes(raw))
-	i := strings.IndexByte(s, ';')
-	if i < 0 {
+	before, after, ok := strings.Cut(s, ";")
+	if !ok {
 		return strings.ToLower(clean.TrimSpace(s)), map[string]string{}
 	}
-	value := strings.ToLower(clean.TrimSpace(s[:i]))
+	value := strings.ToLower(clean.TrimSpace(before))
 	params := map[string]string{}
-	rest := s[i+1:]
+	rest := after
 	for rest != "" {
 		rest = strings.TrimLeft(rest, " \t\r\n;")
 		eq := strings.IndexAny(rest, "=;")

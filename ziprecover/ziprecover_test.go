@@ -10,6 +10,7 @@ import (
 	"hash/crc32"
 	"io"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -265,11 +266,11 @@ func withoutDescriptorSignatures(t testing.TB, data []byte) []byte {
 		t.Fatal("no descriptors")
 	}
 	out := data[:directoryAt(t, data)]
-	for i := len(at) - 1; i >= 0; i-- {
-		if string(out[at[i]:at[i]+4]) != "PK\x07\x08" {
-			t.Fatalf("no descriptor signature at %d", at[i])
+	for _, a := range slices.Backward(at) {
+		if string(out[a:a+4]) != "PK\x07\x08" {
+			t.Fatalf("no descriptor signature at %d", a)
 		}
-		out = append(out[:at[i]:at[i]], out[at[i]+4:]...)
+		out = append(out[:a:a], out[a+4:]...)
 	}
 	return out
 }

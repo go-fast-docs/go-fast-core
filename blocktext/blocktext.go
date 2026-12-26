@@ -1011,12 +1011,7 @@ func (b *Builder) match(w []byte, cand []int, mark, seen []bool, ranges [][2]int
 	var chosen, best [4]int
 	bestCost := -1
 	taken := func(m, q int) bool {
-		for _, c := range chosen[:m] {
-			if c == q {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(chosen[:m], q)
 	}
 	// cost returns what the choice takes from the spans, or -1 if what
 	// it leaves outside them touches none.
