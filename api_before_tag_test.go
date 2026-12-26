@@ -126,7 +126,7 @@ func TestValidateClosedValues(t *testing.T) {
 }
 
 func TestTextBudgetExhaust(t *testing.T) {
-	_, b := WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
+	_, b := WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 100}, 0)
 	b.Take(10)
 	b.Exhaust()
 	if !b.Spent() || b.Take(1) {
@@ -141,9 +141,9 @@ func TestTextBudgetExhaust(t *testing.T) {
 
 	// A child that exhausts its budget takes all it was given from its
 	// parent on Close.
-	ctx, parent := WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
+	ctx, parent := WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 100}, 0)
 	parent.Take(30)
-	_, child := WithTextBudget(ctx, Limits{})
+	_, child := WithTextBudgetFor(ctx, Limits{}, 0)
 	child.Exhaust()
 	child.Close()
 	if parent.Left() != 0 {
@@ -175,7 +175,7 @@ func TestDecodeBudgetSettle(t *testing.T) {
 // Take never gives back: a negative n is taken as 0, and Take(0) only
 // reports whether the budget is spent.
 func TestTextBudgetTakeNegative(t *testing.T) {
-	_, b := WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
+	_, b := WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 100}, 0)
 	if !b.Take(40) || !b.Take(-30) || b.Left() != 60 {
 		t.Fatalf("left %d, want 60", b.Left())
 	}

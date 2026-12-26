@@ -113,7 +113,7 @@ func namesLimit(message, option string) (name string, ok bool) {
 	name, field, given := strings.Cut(option, "=")
 	if !given {
 		field = "Limits."
-		for _, word := range strings.Split(strings.TrimLeft(name, "-"), "-") {
+		for word := range strings.SplitSeq(strings.TrimLeft(name, "-"), "-") {
 			if word != "" {
 				field += strings.ToUpper(word[:1]) + word[1:]
 			}

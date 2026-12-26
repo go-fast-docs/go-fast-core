@@ -204,7 +204,7 @@ func open(r io.ReaderAt, size int64, directory bool) (*File, error) {
 			if err := f.sector(n, buf); err != nil {
 				return nil, err
 			}
-			for i := uint32(0); i < perSector; i++ {
+			for i := range perSector {
 				f.fat = append(f.fat, le.Uint32(buf[4*i:]))
 			}
 		}
@@ -283,7 +283,7 @@ func open(r io.ReaderAt, size int64, directory bool) (*File, error) {
 			if err := f.sector(n, buf); err != nil {
 				return nil, err
 			}
-			for i := uint32(0); i < perSector; i++ {
+			for i := range perSector {
 				f.miniFAT = append(f.miniFAT, le.Uint32(buf[4*i:]))
 			}
 		}
@@ -332,7 +332,7 @@ func (f *File) link(n uint32) bool {
 			l.failed = err
 			return false
 		}
-		for i := uint32(0); i < per; i++ {
+		for i := range per {
 			f.fat[k*per+i] = binary.LittleEndian.Uint32(l.buf[4*i:])
 		}
 		l.have[k] = true

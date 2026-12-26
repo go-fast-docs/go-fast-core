@@ -49,7 +49,7 @@ func tree(streams map[string][]byte) *cfb.Node {
 func TestWrittenFileIsReadBack(t *testing.T) {
 	streams := sample()
 	streams["Big"] = content(9<<20, 11) // past the 109 table sectors of the header
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		streams[fmt.Sprintf("many/s%02d", i)] = content(10+i*150, int64(20+i))
 	}
 	root := tree(streams)

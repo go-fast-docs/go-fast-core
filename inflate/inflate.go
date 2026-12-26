@@ -551,7 +551,7 @@ func (d *decoder) header() (uint, error) {
 		return 0, ErrCorrupt
 	}
 	var order [19]uint8
-	for i := 0; i < nlen; i++ {
+	for i := range nlen {
 		v, ok := d.take(3)
 		if !ok {
 			return 0, ErrShort
@@ -645,7 +645,7 @@ func (d *decoder) huffman(lit, dist []uint32, least uint) error {
 		}
 		from := w - d.pendBack
 		fits := min(d.pendLen, len(out)-w)
-		for i := 0; i < fits; i++ {
+		for i := range fits {
 			out[w+i] = out[from+i]
 		}
 		w += fits
@@ -753,7 +753,7 @@ loop:
 				}
 			default:
 				// The match runs into itself: byte by byte.
-				for i := 0; i < length; i++ {
+				for i := range length {
 					out[w+i] = out[from+i]
 				}
 			}
@@ -845,7 +845,7 @@ loop:
 			from := w - back
 			fits := min(length, len(out)-w)
 			if fits < 16 {
-				for i := 0; i < fits; i++ {
+				for i := range fits {
 					out[w+i] = out[from+i]
 				}
 			} else {

@@ -1,6 +1,7 @@
 package rfc822
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,12 +21,7 @@ const MaxPiece = 999
 var Used = []string{"boundary", "start", "charset", "name", "filename", "format", "delsp", "access-type", "url", "site"}
 
 func used(name string) bool {
-	for _, u := range Used {
-		if u == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Used, name)
 }
 
 // Cuts counts what a bound of this package left unread or undecoded.
@@ -109,19 +105,19 @@ func Params(raw []byte, d *Decoding) (string, map[string]string, Cuts) {
 		if name == "" || strings.ContainsAny(name, " \t\"") {
 			continue
 		}
-		star := strings.IndexByte(name, '*')
+		before, after, ok := strings.Cut(name, "*")
 		if count > MaxParams {
 			base := name
-			if star >= 0 {
-				base = name[:star]
+			if ok {
+				base = before
 			}
 			if !used(base) {
 				continue
 			}
 		}
 		// RFC 2231: name*, name*0, name*0*, name*1, ...
-		if star >= 0 {
-			base, suffix := name[:star], name[star+1:]
+		if ok {
+			base, suffix := before, after
 			ext := strings.HasSuffix(suffix, "*") || suffix == ""
 			suffix = strings.TrimSuffix(suffix, "*")
 			n := 0

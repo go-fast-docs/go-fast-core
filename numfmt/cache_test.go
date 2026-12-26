@@ -49,7 +49,7 @@ func TestCacheIsNumber(t *testing.T) {
 		var prefix []byte
 		var got []byte
 		calls, hits := 0, 0
-		for i := 0; i < 200_000; i++ {
+		for i := range 200_000 {
 			f := formats[r.IntN(len(formats))]
 			var v float64
 			switch r.IntN(4) {
@@ -99,7 +99,7 @@ func TestCacheGrows(t *testing.T) {
 		t.Fatalf("max %d", c.max)
 	}
 	var out []byte
-	for i := 0; i < 10_000; i++ {
+	for i := range 10_000 {
 		out, _ = c.Number(f, out[:0], float64(i), false)
 	}
 	if len(c.slots) != 512 {
@@ -111,7 +111,7 @@ func TestCacheGrows(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(10, func() {
 		c.Reset()
-		for i := 0; i < 2000; i++ {
+		for i := range 2000 {
 			out, _ = c.Number(f, out[:0], float64(i%700), false)
 		}
 	}); n != 0 {
@@ -201,7 +201,7 @@ func TestCacheKey(t *testing.T) {
 		v     float64
 		d1904 bool
 	}{{a, 1, false}, {b, 1, false}, {a, 1.0000000000000002, false}, {date, 100, false}, {date, 100, true}, {a, 0, false}, {a, math.Copysign(0, -1), false}} {
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			want, wr := k.f.Number(nil, k.v, k.d1904)
 			got, gr := c.Number(k.f, nil, k.v, k.d1904)
 			if string(got) != string(want) || gr != wr {

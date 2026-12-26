@@ -215,8 +215,7 @@ func TestJSONMirror(t *testing.T) {
 		if typ.NumField() != m.NumField() {
 			t.Errorf("%v has %d fields, its mirror %v %d", typ, typ.NumField(), m, m.NumField())
 		}
-		for i := range m.NumField() {
-			mf := m.Field(i)
+		for mf := range m.Fields() {
 			f, ok := typ.FieldByName(mf.Name)
 			switch {
 			case !ok || len(f.Index) != 1:
@@ -262,8 +261,8 @@ func TestModelLayout(t *testing.T) {
 		Span{}, Table{}, CellDetail{}, Merge{}, Image{}, ImageCrop{}, Location{}, Rect{}, Warning{}, DisplayCells{}} {
 		typ := reflect.TypeOf(v)
 		var sum uintptr
-		for i := range typ.NumField() {
-			sum += typ.Field(i).Type.Size()
+		for field := range typ.Fields() {
+			sum += field.Type.Size()
 		}
 		least := (sum + uintptr(typ.Align()) - 1) / uintptr(typ.Align()) * uintptr(typ.Align())
 		if typ.Size() != least {

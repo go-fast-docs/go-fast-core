@@ -840,7 +840,7 @@ func TestNoAllocationPerToken(t *testing.T) {
 	sb.WriteString(`<worksheet xmlns="urn:a" xmlns:r="urn:b"><sheetData>`)
 	for r := 1; r <= 200; r++ {
 		fmt.Fprintf(&sb, `<row r="%d" spans="1:4">`, r)
-		for c := 0; c < 4; c++ {
+		for c := range 4 {
 			fmt.Fprintf(&sb, `<c r="%c%d" s="1" t="s"><v>%d</v></c><c r:id="x" t="inlineStr"><is><t xml:space="preserve">a &amp; b</t></is></c>`, 'A'+c, r, r*c)
 		}
 		sb.WriteString(`</row>`)

@@ -151,9 +151,7 @@ func Measure(fn func()) Usage {
 			os.Exit(2)
 		}
 	}
-	quit.Add(1)
-	go func() {
-		defer quit.Done()
+	quit.Go(func() {
 		s := []metrics.Sample{{Name: heapMetric}}
 		tick := time.NewTicker(100 * time.Microsecond)
 		defer tick.Stop()
@@ -165,7 +163,7 @@ func Measure(fn func()) Usage {
 				sample(s)
 			}
 		}
-	}()
+	})
 	start := time.Now()
 	fn()
 	took := time.Since(start)

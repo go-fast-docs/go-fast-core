@@ -254,15 +254,12 @@ type Limits struct {
 // email is depth 2.
 const DefaultMaxDepth = 4
 
-// DefaultMaxTextBytes is the part of the default of Limits.MaxTextBytes
+// baseTextBytes is the part of the default of Limits.MaxTextBytes
 // that does not depend on the size of the input, and so the default for
 // an input whose size is not known. It is some ten times the text of a
 // workbook of two million cells or of a book of a million and a half
-// words.
-//
-// Deprecated: on its own it is not the default, which grows with the size
-// of the input. Use Limits.TextLimit.
-const DefaultMaxTextBytes = 256 << 20
+// words. On its own it is not the default: Limits.TextLimit is.
+const baseTextBytes = 256 << 20
 
 // textPerInputByte is how much the default of Limits.MaxTextBytes grows
 // for every byte of the input. Of 44 large files (up to 423 MB), those
@@ -287,8 +284,8 @@ const textPerInputByte = 8
 // MaxTextBytes itself.
 func (l Limits) TextLimit(size int64) int64 {
 	def := int64(math.MaxInt64)
-	if size = max(size, 0); size <= (math.MaxInt64-DefaultMaxTextBytes)/textPerInputByte {
-		def = DefaultMaxTextBytes + textPerInputByte*size
+	if size = max(size, 0); size <= (math.MaxInt64-baseTextBytes)/textPerInputByte {
+		def = baseTextBytes + textPerInputByte*size
 	}
 	return ResolveLimit(l.MaxTextBytes, def)
 }

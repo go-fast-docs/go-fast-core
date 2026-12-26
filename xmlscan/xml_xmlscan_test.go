@@ -321,7 +321,7 @@ func TestXMLTokenTooLarge(t *testing.T) {
 	}
 }
 
-// TestChunked: reading through a small window, one byte at a time, gives
+// TestXMLChunked: reading through a small window, one byte at a time, gives
 // the same tokens as reading from memory.
 func TestXMLChunked(t *testing.T) {
 	src := `<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "<i>A</i>">]><r xmlns:p="urn:p">` +

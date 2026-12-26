@@ -136,7 +136,7 @@ var (
 func Classic(name string) (string, bool) {
 	classicOnce.Do(func() {
 		classic = make(map[string]bool, 256)
-		for _, n := range strings.Fields(classicNames) {
+		for n := range strings.FieldsSeq(classicNames) {
 			classic[n] = true
 		}
 	})

@@ -72,7 +72,7 @@ func TestKindOf(t *testing.T) {
 
 func TestKindOfNumber(t *testing.T) {
 	want := map[byte]Kind{0x43: External, 0x44: External, 0x24: External, 0x38: External, 0x37: External, 0x2D: Active, 0x2E: Active, 0x33: Macro, 0x57: Control, 0x5B: Control, 0x30: Print}
-	for n := 0; n < 256; n++ {
+	for n := range 256 {
 		if got := KindOfNumber(byte(n)); got != want[byte(n)] {
 			t.Errorf("KindOfNumber(%#x) = %v, want %v", n, got, want[byte(n)])
 		}

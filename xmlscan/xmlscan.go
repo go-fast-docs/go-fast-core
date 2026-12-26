@@ -1099,7 +1099,7 @@ func (s *Scanner) readEnd(err error, added bool, start int) bool {
 // holds is read. An error from the reader ends the input as more takes
 // one.
 func (s *Scanner) endsHere() {
-	for idle := 0; idle < 64; idle++ {
+	for range 64 {
 		n, err := s.r.Read(s.probe[:])
 		if n > 0 {
 			s.held, s.heldErr = s.probe[:n], err
@@ -2399,7 +2399,7 @@ func (s *Scanner) pi(b []byte) scanStatus {
 	}
 	s.target = body[:t]
 	if !charset.ValidUTF8(s.target) {
-		s.target, _ = mendName(s.target, &s.Stats.InvalidUTF8)
+		s.target = mendName(s.target, &s.Stats.InvalidUTF8)
 	}
 	data := body[t:]
 	for len(data) > 0 && isSpace(data[0]) {
@@ -2471,7 +2471,7 @@ func (s *Scanner) endTag(b []byte) scanStatus {
 		top := &s.stack[matched]
 		shown := name
 		if !charset.ValidUTF8(shown) {
-			shown, _ = mendName(shown, nil) // for the message only
+			shown = mendName(shown, nil) // for the message only
 		}
 		s.syntax(fmt.Sprintf("end tag </%s> does not match <%s>", clip(shown), clip(s.names[top.nameStart:top.nameStart+top.nameLen])))
 		return failed
@@ -2639,7 +2639,7 @@ push:
 		// checked when the attribute is read (attrBind).
 		prefix := s.qname[:bytes.IndexByte(s.qname, ':')]
 		if !charset.ValidUTF8(prefix) {
-			prefix, _ = mendName(prefix, nil) // for the message only
+			prefix = mendName(prefix, nil) // for the message only
 		}
 		s.syntax(fmt.Sprintf("prefix %q is not declared", clip(prefix)))
 		return failed
@@ -2708,7 +2708,7 @@ func (s *Scanner) attrBind(a *attr) (b int32, ok bool) {
 	if s.err == nil {
 		shown := prefix
 		if !charset.ValidUTF8(shown) {
-			shown, _ = mendName(shown, nil) // for the message only
+			shown = mendName(shown, nil) // for the message only
 		}
 		s.syntax(fmt.Sprintf("prefix %q is not declared", clip(shown)))
 	}
@@ -3753,11 +3753,11 @@ func (s *Scanner) appendValid(dst, b []byte) []byte {
 }
 
 // mendName returns a copy of name with each byte that is not part of a
-// UTF-8 character replaced by U+FFFD, and its local part (after the
-// first ':'), adding the bytes replaced to *count when count is not nil.
+// UTF-8 character replaced by U+FFFD, adding the bytes replaced to *count
+// when count is not nil.
 // It is for names, which are rarely not ASCII and more rarely not valid:
 // the copy is not kept for reuse, so a name handed out stays as it was.
-func mendName(name []byte, count *int) (qname, local []byte) {
+func mendName(name []byte, count *int) []byte {
 	n := 0
 	q := make([]byte, 0, len(name)+8)
 	for b := name; len(b) > 0; {
@@ -3773,7 +3773,7 @@ func mendName(name []byte, count *int) (qname, local []byte) {
 	if count != nil {
 		*count += n
 	}
-	return q, q[bytes.IndexByte(q, ':')+1:]
+	return q
 }
 
 // fixNames makes the names of the start tag being read valid UTF-8, those
@@ -3783,14 +3783,14 @@ func mendName(name []byte, count *int) (qname, local []byte) {
 // in attrFix.
 func (s *Scanner) fixNames(name []byte, colon int) ([]byte, int) {
 	if !charset.ValidUTF8(name) {
-		name, _ = mendName(name, &s.Stats.InvalidUTF8)
+		name = mendName(name, &s.Stats.InvalidUTF8)
 		colon = bytes.IndexByte(name, ':')
 	}
 	s.attrFix = s.attrFix[:0]
 	for i := range s.attrs {
 		var f []byte
 		if an := s.attrName(&s.attrs[i]); !charset.ValidUTF8(an) {
-			f, _ = mendName(an, &s.Stats.InvalidUTF8)
+			f = mendName(an, &s.Stats.InvalidUTF8)
 		}
 		s.attrFix = append(s.attrFix, f)
 	}

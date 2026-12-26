@@ -24,10 +24,10 @@ func TestStringMap(t *testing.T) {
 			b = append(b, mapPieces[r.IntN(len(mapPieces))]...)
 		}
 		for _, flags := range []Flags{Verbatim, Ligatures, Prose} {
-			s, _, m := StringMap(b, flags)
+			s, _, m := StringMapCounts(b, flags)
 			plain := flags &^ Trim
 			full, _ := Append(nil, b, plain)
-			_, _, m2 := StringMap(b, flags) // asked out of order below
+			_, _, m2 := StringMapCounts(b, flags) // asked out of order below
 			prev := 0
 			for k := 0; k <= len(s); k++ {
 				i := m.Source(k)
@@ -35,7 +35,7 @@ func TestStringMap(t *testing.T) {
 					t.Fatalf("%q %v: Source(%d) = %d, before %d", b, flags, k, i, prev)
 				}
 				prev = i
-				if j := m2.Source(len(s) - k); j != func() int { _, _, m3 := StringMap(b, flags); return m3.Source(len(s) - k) }() {
+				if j := m2.Source(len(s) - k); j != func() int { _, _, m3 := StringMapCounts(b, flags); return m3.Source(len(s) - k) }() {
 					t.Fatalf("%q %v: Source(%d) depends on the order asked", b, flags, len(s)-k)
 				}
 				if k == len(s) {

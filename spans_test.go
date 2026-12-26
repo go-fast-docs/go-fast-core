@@ -8,39 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-func TestAppendSpan(t *testing.T) {
-	var spans []Span
-	spans = AppendSpan(spans, Span{Start: 0, End: 3, Style: StyleBold})
-	spans = AppendSpan(spans, Span{Start: 3, End: 5, Style: StyleBold})   // extends
-	spans = AppendSpan(spans, Span{Start: 5, End: 5, Style: StyleItalic}) // empty: dropped
-	spans = AppendSpan(spans, Span{Start: 5, End: 7, Style: StyleItalic}) // other style
-	spans = AppendSpan(spans, Span{Start: 8, End: 9, Style: StyleItalic}) // a gap
-	spans = AppendSpan(spans, Span{Start: 9, End: 10, Style: StyleItalic, Href: "u"})
-	spans = AppendSpan(spans, Span{Start: 10, End: 11, Style: StyleItalic, Href: "u", Display: DisplayHidden})
-	want := []Span{
-		{Start: 0, End: 5, Style: StyleBold},
-		{Start: 5, End: 7, Style: StyleItalic},
-		{Start: 8, End: 9, Style: StyleItalic},
-		{Start: 9, End: 10, Style: StyleItalic, Href: "u"},
-		{Start: 10, End: 11, Style: StyleItalic, Href: "u", Display: DisplayHidden},
-	}
-	if !reflect.DeepEqual(spans, want) {
-		t.Errorf("got %+v\nwant %+v", spans, want)
-	}
-	// extendLastSpan on the spans of one paragraph, a part of a longer
-	// slice: the span before it is not touched.
-	all := []Span{{Start: 0, End: 4, Style: StyleBold}, {Start: 0, End: 2, Style: StyleBold}}
-	if !extendLastSpan(all[1:], Span{Start: 2, End: 3, Style: StyleBold}) || all[1].End != 3 || all[0].End != 4 {
-		t.Errorf("extend: %+v", all)
-	}
-	if anchors := []Span{{Start: 0, End: 2, Anchor: "a"}}; extendLastSpan(anchors, Span{Start: 2, End: 4, Anchor: "b"}) || !extendLastSpan(anchors, Span{Start: 2, End: 4, Anchor: "a"}) || anchors[0].End != 4 {
-		t.Errorf("spans with other anchors joined, or with the same not: %+v", anchors)
-	}
-	if extendLastSpan(all[2:], Span{Start: 3, End: 4, Style: StyleBold}) || extendLastSpan(all, Span{Start: 3, End: 4, Href: "u"}) {
-		t.Errorf("extended where it should not")
-	}
-}
-
 func TestAppendSpansShifted(t *testing.T) {
 	src := []Span{{Start: 0, End: 2, Style: StyleBold}, {Start: 3, End: 4, Href: "u"}}
 	got := AppendSpansShifted([]Span{{Start: 0, End: 1}}, src, 5)

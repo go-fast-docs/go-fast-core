@@ -86,11 +86,11 @@ func TestPrintableRun(t *testing.T) {
 		return n
 	}
 	base := []byte("The quick brown fox jumps over ~ ")
-	for at := 0; at < len(base); at++ {
-		for c := 0; c < 256; c++ {
+	for at := range base {
+		for c := range 256 {
 			b := append([]byte(nil), base...)
 			b[at] = byte(c)
-			for start := 0; start < 9; start++ {
+			for start := range 9 {
 				if got, want := printable(b[start:]), slow(b[start:]); got != want {
 					t.Fatalf("byte %#x at %d, from %d: %d, want %d", c, at, start, got, want)
 				}
@@ -100,8 +100,8 @@ func TestPrintableRun(t *testing.T) {
 	// Two bytes that stop the run, in every pair of places: a borrow from
 	// the first must not hide or invent the second.
 	for _, pair := range [][2]byte{{0x00, 0x7F}, {0x7F, 0x00}, {0x1F, 0x80}, {0xFF, 0x20}, {0x7F, 0x7E}, {0x1F, 0x20}, {0x00, 0x21}} {
-		for i := 0; i < 16; i++ {
-			for j := 0; j < 16; j++ {
+		for i := range 16 {
+			for j := range 16 {
 				b := []byte("abcdefghijklmnopqrstuvwx")
 				b[j] = pair[1]
 				b[i] = pair[0]

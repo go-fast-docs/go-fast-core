@@ -899,10 +899,10 @@ func TestImagesAreExtractedByDefault(t *testing.T) {
 func TestTextBudget(t *testing.T) {
 	ctx := context.Background()
 	// The default, a limit, and none.
-	if _, b := WithTextBudget(ctx, Limits{}); b.Left() != DefaultMaxTextBytes {
+	if _, b := WithTextBudgetFor(ctx, Limits{}, 0); b.Left() != baseTextBytes {
 		t.Errorf("default budget %d", b.Left())
 	}
-	if _, b := WithTextBudget(ctx, Limits{MaxTextBytes: -1}); !b.Take(1 << 30) {
+	if _, b := WithTextBudgetFor(ctx, Limits{MaxTextBytes: -1}, 0); !b.Take(1 << 30) {
 		t.Error("a negative limit is no limit")
 	} else if !b.Take(1<<30) || b.Spent() {
 		t.Error("a negative limit is no limit, the second time")
@@ -917,7 +917,7 @@ func TestTextBudget(t *testing.T) {
 		t.Error("a context without a budget")
 	}
 
-	ctx, doc := WithTextBudget(ctx, Limits{MaxTextBytes: 100})
+	ctx, doc := WithTextBudgetFor(ctx, Limits{MaxTextBytes: 100}, 0)
 	if TextBudgetFrom(ctx) != doc {
 		t.Error("the context does not carry the budget")
 	}
@@ -926,7 +926,7 @@ func TestTextBudget(t *testing.T) {
 	}
 	// An embedded document has what its parent has left, however much it
 	// asks for, and what it uses is its parent's too.
-	childCtx, child := WithTextBudget(ctx, Limits{MaxTextBytes: 1000})
+	childCtx, child := WithTextBudgetFor(ctx, Limits{MaxTextBytes: 1000}, 0)
 	if child.Left() != 40 {
 		t.Errorf("a child of a document with 40 left has %d", child.Left())
 	}
@@ -934,7 +934,7 @@ func TestTextBudget(t *testing.T) {
 		t.Error("30 of 40")
 	}
 	// And its own children in turn.
-	_, grandchild := WithTextBudget(childCtx, Limits{})
+	_, grandchild := WithTextBudgetFor(childCtx, Limits{}, 0)
 	if grandchild.Left() != 10 || !grandchild.Take(10) || grandchild.Take(1) || !grandchild.Spent() {
 		t.Errorf("a grandchild: %d left", grandchild.Left())
 	}
@@ -951,8 +951,8 @@ func TestTextBudget(t *testing.T) {
 		t.Error("nothing is left to take")
 	}
 	// A smaller limit of its own holds a child to less than is left.
-	ctx, doc = WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
-	_, child = WithTextBudget(ctx, Limits{MaxTextBytes: 7})
+	ctx, doc = WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 100}, 0)
+	_, child = WithTextBudgetFor(ctx, Limits{MaxTextBytes: 7}, 0)
 	if child.Left() != 7 {
 		t.Errorf("a child limited to 7 has %d", child.Left())
 	}
@@ -971,7 +971,7 @@ func TestTextBudget(t *testing.T) {
 	}
 	// A child of a document with nothing left has nothing.
 	doc.Take(500)
-	if _, child := WithTextBudget(ctx, Limits{}); child.Left() != 0 || child.Take(1) {
+	if _, child := WithTextBudgetFor(ctx, Limits{}, 0); child.Left() != 0 || child.Take(1) {
 		t.Errorf("a child of a spent document has %d", child.Left())
 	}
 }
@@ -983,7 +983,7 @@ func TestTextBudgetHold(t *testing.T) {
 	if !none.Hold(1<<30) || none.HeldOver() {
 		t.Error("a nil budget has no limit")
 	}
-	_, b := WithTextBudget(context.Background(), Limits{MaxTextBytes: 100})
+	_, b := WithTextBudgetFor(context.Background(), Limits{MaxTextBytes: 100}, 0)
 	b.Take(90)
 	if !b.Hold(60) || !b.Hold(40) || !b.Hold(0) || b.HeldOver() || b.Left() != 10 {
 		t.Errorf("100 of 100 are held: over %v, left %d", b.HeldOver(), b.Left())
@@ -1037,7 +1037,7 @@ func TestTextLimit(t *testing.T) {
 		}
 	}
 	// Without the size, the default is that of an input of no bytes.
-	if _, b := WithTextBudget(context.Background(), Limits{}); b.Left() != base {
+	if _, b := WithTextBudgetFor(context.Background(), Limits{}, 0); b.Left() != base {
 		t.Errorf("a budget of %d for a size not known, want %d", b.Left(), base)
 	}
 }
@@ -1161,7 +1161,7 @@ func TestDecodeBudget(t *testing.T) {
 	if doc.Left() != 20 {
 		t.Errorf("after the child used 50: %d", doc.Left())
 	}
-	if _, text := WithTextBudget(ctx, Limits{}); text.Left() != DefaultMaxTextBytes {
+	if _, text := WithTextBudgetFor(ctx, Limits{}, 0); text.Left() != baseTextBytes {
 		t.Errorf("the text budget of a context with a decode budget: %d", text.Left())
 	}
 	// A child that asks for more than there is has used all it was given.
@@ -1226,7 +1226,7 @@ func TestMarkdownLinks(t *testing.T) {
 	}
 	md.Reset()
 	d.WriteMarkdown(&md, &RenderOptions{ExcludeDisplay: DisplayAny})
-	if got := strings.SplitN(md.String(), "\n", 2)[0]; got != "See [the **\\[annual\\] report**](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Done." {
+	if got, _, _ := strings.Cut(md.String(), "\n"); got != "See [the **\\[annual\\] report**](<https://example.org/a report (2026)>) or the [site](<https://example.org/%3Cx%3E>). Done." {
 		t.Errorf("without hidden text: %q", got)
 	}
 	if got := d.Text(); !strings.HasPrefix(got, text+"\n") || strings.Contains(got, "](") || strings.Contains(got, "HYPERLINK") {

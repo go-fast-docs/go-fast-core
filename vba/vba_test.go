@@ -56,7 +56,7 @@ func TestDecompressRoundTrip(t *testing.T) {
 
 func TestDecompressDamage(t *testing.T) {
 	good := vbatest.VBACompress([]byte(strings.Repeat("abcabcabc", 50)))
-	for i := 0; i < len(good); i++ {
+	for i := range good {
 		for _, b := range []byte{0, 0xFF, good[i] ^ 0x10} {
 			bad := append([]byte(nil), good...)
 			bad[i] = b

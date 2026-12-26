@@ -291,7 +291,7 @@ func fuzzStrings(t testing.TB, dir string) [][]byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			line = strings.TrimSpace(line)
 			v, ok := strings.CutPrefix(line, "string(")
 			if !ok {

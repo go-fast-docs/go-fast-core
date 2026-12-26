@@ -48,7 +48,7 @@ func rawDeflate(data []byte) []byte {
 // every byte, as compress/gzip reads them.
 func TestGzipHeaders(t *testing.T) {
 	data := []byte("the text of the member, the text of the member")
-	for flags := byte(0); flags < 32; flags++ {
+	for flags := range byte(32) {
 		src := gzipWithHeader(flags, data)
 		got, err := gunzip(nil, src, 1<<20)
 		if err != nil || !bytes.Equal(got, data) {
@@ -89,7 +89,7 @@ func TestGzipMembers(t *testing.T) {
 		append(append([]byte(nil), one...), two[:12]...),
 	} {
 		same(t, gzipFormat, src, 1<<20, nil)
-		for limit := int64(0); limit < 30; limit++ {
+		for limit := range int64(30) {
 			same(t, gzipFormat, src, limit, nil)
 		}
 	}

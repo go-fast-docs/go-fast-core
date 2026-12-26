@@ -55,9 +55,7 @@ func TestWindowReused(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for g := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			var s Scanner
 			for i := range 200 {
 				tag := string(rune('a' + (g+i)%4))
@@ -73,7 +71,7 @@ func TestWindowReused(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

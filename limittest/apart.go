@@ -73,7 +73,7 @@ func began(name string) string { return "limittest: " + name + " begins apart" }
 // stopped reports whether a value of GODEBUG has stopSetting.
 func stopped(godebug string) bool {
 	on := false
-	for _, s := range strings.Split(godebug, ",") {
+	for s := range strings.SplitSeq(godebug, ",") {
 		if strings.HasPrefix(s, "gcstoptheworld=") {
 			on = s == stopSetting // the last one counts
 		}

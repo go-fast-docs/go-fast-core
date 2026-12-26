@@ -247,17 +247,17 @@ func TestDamagedFiles(t *testing.T) {
 		"the directory starts nowhere":        change(func(b []byte) { le.PutUint32(b[48:], 0x00FFFFFF) }),
 		"the directory chain loops":           change(func(b []byte) { n := le.Uint32(b[48:]); le.PutUint32(fat(b)[4*n:], n) }),
 		"every chain loops": change(func(b []byte) {
-			for i := 0; i < 128; i++ {
+			for i := range 128 {
 				le.PutUint32(fat(b)[4*i:], uint32(i))
 			}
 		}),
 		"every chain leads to the first sector": change(func(b []byte) {
-			for i := 0; i < 128; i++ {
+			for i := range 128 {
 				le.PutUint32(fat(b)[4*i:], 0)
 			}
 		}),
 		"the table is all free": change(func(b []byte) {
-			for i := 0; i < 128; i++ {
+			for i := range 128 {
 				le.PutUint32(fat(b)[4*i:], 0xFFFFFFFF)
 			}
 		}),
@@ -282,21 +282,21 @@ func TestDamagedFiles(t *testing.T) {
 			}
 		}),
 		"the entries point at each other": change(func(b []byte) {
-			for i := 0; i < 12; i++ {
+			for i := range 12 {
 				le.PutUint32(dir(b)[128*i+68:], uint32((i+1)%12))
 				le.PutUint32(dir(b)[128*i+72:], uint32((i+5)%12))
 				le.PutUint32(dir(b)[128*i+76:], uint32((i+3)%12))
 			}
 		}),
 		"the entries point at themselves": change(func(b []byte) {
-			for i := 0; i < 12; i++ {
+			for i := range 12 {
 				for _, at := range []int{68, 72, 76} {
 					le.PutUint32(dir(b)[128*i+at:], uint32(i))
 				}
 			}
 		}),
 		"names of impossible lengths": change(func(b []byte) {
-			for i := 0; i < 12; i++ {
+			for i := range 12 {
 				le.PutUint16(dir(b)[128*i+64:], 0xFFFF)
 			}
 		}),
@@ -307,7 +307,7 @@ func TestDamagedFiles(t *testing.T) {
 	// Any byte of the structure changed to any value.
 	rng := rand.New(rand.NewSource(7))
 	small := cfbtest.Compound(map[string][]byte{"EncryptionInfo": content(700, 1), "EncryptedPackage": content(9000, 2), "s/t": content(100, 3)})
-	for i := 0; i < 3000; i++ {
+	for range 3000 {
 		b := append([]byte(nil), small...)
 		for k := 0; k <= rng.Intn(3); k++ {
 			at := rng.Intn(512 * 4)
@@ -338,7 +338,7 @@ func TestMemoryIsBoundedByTheFile(t *testing.T) {
 	})
 	var before, after runtimeStats
 	before.read()
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		cfb.Open(bytes.NewReader(data), int64(len(data)))
 	}
 	after.read()

@@ -27,12 +27,6 @@ type Map struct {
 	in, out int
 }
 
-// StringMap is String, and a Map from offsets in s back to offsets in b.
-func StringMap(b []byte, flags Flags) (s string, removed int, m *Map) {
-	s, n, m := StringMapCounts(b, flags)
-	return s, n.Removed, m
-}
-
 // StringMapCounts is StringCounts, and a Map from offsets in s back to
 // offsets in b.
 func StringMapCounts(b []byte, flags Flags) (s string, n Counts, m *Map) {

@@ -1,6 +1,6 @@
 package xmlscan
 
-// Tests of the phase 1 review's findings, by number.
+// Tests of what a review of the scanner found, by number.
 
 import (
 	"errors"
@@ -90,7 +90,7 @@ func TestXMLLongTagSmallReads(t *testing.T) {
 	}
 }
 
-// Phase 5: an unclosed comment in the internal subset with no "]>" after
+// An unclosed comment in the internal subset with no "]>" after
 // it runs to the end of the input, which ends the declaration there,
 // counted as a repair. With the token limit at 4 KiB the declaration is
 // cut there (Stats.DoctypesCut, a bound's cut): the Doctype token holds

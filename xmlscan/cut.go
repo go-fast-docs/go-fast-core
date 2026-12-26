@@ -150,7 +150,7 @@ func (s *Scanner) piCut(b []byte) scanStatus {
 	}
 	s.target = body[:t]
 	if !charset.ValidUTF8(s.target) {
-		s.target, _ = mendName(s.target, &s.Stats.InvalidUTF8)
+		s.target = mendName(s.target, &s.Stats.InvalidUTF8)
 	}
 	data := body[t:]
 	for len(data) > 0 && isSpace(data[0]) {
@@ -366,7 +366,7 @@ func (s *Scanner) endDone() scanStatus {
 		top := &s.stack[matched]
 		shown := ct.head
 		if !charset.ValidUTF8(shown) {
-			shown, _ = mendName(shown, nil) // for the message only
+			shown = mendName(shown, nil) // for the message only
 		}
 		s.syntaxAt(ct.start, fmt.Sprintf("end tag </%s> does not match <%s>", clip(shown), clip(s.names[top.nameStart:top.nameStart+top.nameLen])))
 		return failed

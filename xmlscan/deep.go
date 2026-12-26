@@ -46,7 +46,7 @@ func (s *Scanner) deepStart(b, name []byte, colon, i int, selfClose, declares bo
 			if !s.recover {
 				// Namespaces in XML, Prefix Declared, as for any element.
 				if !charset.ValidUTF8(prefix) {
-					prefix, _ = mendName(prefix, nil) // for the message only
+					prefix = mendName(prefix, nil) // for the message only
 				}
 				s.syntax(fmt.Sprintf("prefix %q is not declared", clip(prefix)))
 				return failed
@@ -100,7 +100,7 @@ func (s *Scanner) deepEnd(name []byte) {
 		prefix = name[:colon]
 	}
 	if !charset.ValidUTF8(q) {
-		q, _ = mendName(q, nil) // counted, if at all, at its start tag
+		q = mendName(q, nil) // counted, if at all, at its start tag
 		colon = bytes.IndexByte(q, ':')
 	}
 	bind := int32(bindUndeclared)

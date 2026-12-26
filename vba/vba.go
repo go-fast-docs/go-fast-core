@@ -328,7 +328,7 @@ func Decompress(src []byte, limit int64) ([]byte, error) {
 				if offset > done || done+length > 4096 {
 					return out, errCompressed
 				}
-				for k := 0; k < length; k++ {
+				for range length {
 					if int64(len(out)) >= limit {
 						return out, errLimit
 					}
