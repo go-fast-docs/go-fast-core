@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.16.0 (2026-12-27)
+
+- **Functions no library uses are removed:** `WithTextBudget` and `DefaultMaxTextBytes`, both deprecated (use `WithTextBudgetFor` and `Limits.TextLimit`), `AppendSpan`, and `clean.StringMap` (use `clean.StringMapCounts`).
+- **`SECURITY.md`** says what the module promises about files from strangers, what it leaves to the caller, and how to report a problem.
+- **The package documentation has an example that runs** (`ExampleDocument_Markdown`).
+- **A test of the XML scanner's time no longer fails on a busy machine.** It compares two times, and measures up to ten times before it fails; the bound is the same.
+- **Comments and names say what is so now.** Comments that named phases of the work, tests that no longer exist or people are corrected, and parameters, results and functions nothing used are gone.
+- **The code is written as Go 1.26 has it.** `go fix` was run over it (`min` and `max`, ranges over numbers and the like). Nothing it gives changes.
+- **The workflow that fuzzes is named Weekly.** It was still named Nightly, and has run once a week since 2026-12-24.
+- **Code that two or more libraries had a copy of is here once.** Nothing the libraries give changes with it, but for the equations below.
+  - New package `loss`: what a reading left out, cut or changed, counted and worded (go-fast-ooxml's, go-fast-msbin's, go-fast-html's and go-fast-xml's `internal/warn`). A library gives its own bounds with `NewCap`.
+  - New package `grid`: the tables of a worksheet from its cells (go-fast-ooxml's and go-fast-msbin's).
+  - New package `formula`: what the compiled formulas of .xls and .xlsb files share, with the table of functions (go-fast-ooxml's and go-fast-msbin's). New fuzz target `FuzzTokens`.
+  - New package `input`: the caller's reader, whose error is kept (go-fast-email's, go-fast-msbin's, go-fast-odf's and go-fast-ooxml's).
+  - New package `mathtext`: which arguments of an equation need parentheses (go-fast-ooxml's and go-fast-msbin's). The two differed in one thing: go-fast-msbin wrote `√(|x|)` where go-fast-ooxml wrote `√|x|`; both now write the second.
+  - `fieldcode.Words` and `fieldcode.Symbol`: the words of a field's instruction, and the character a SYMBOL field shows (go-fast-msbin's, go-fast-ooxml's and go-fast-rtf's).
+  - `ListStyleLevel`: the level that a built-in list style of Word names (go-fast-msbin's and go-fast-ooxml's).
+  - For commands: `AddTimeoutFlag`, `StartFile`, `TimeoutError` and `DefaultTimeout` (all nine commands'), and `HeldOutput` (go-fast-msbin's and go-fast-ooxml's).
+
 ## v0.15.3 (2026-12-26)
 
 - **`cfb`: a short stream is read where the container of the short streams ends inside its last sector.** Some programs state the container's length without the padding of its last 64 bytes, and the stream in that sector was refused as damaged, though every byte of it is there: an `.xls` file of this kind was not read at all (#194). What a stream has in a sector must now lie within the container, not the whole of the sector; a stream with a byte outside the container is refused as before.
