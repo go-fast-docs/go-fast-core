@@ -521,3 +521,66 @@ func TestRunsAreReadAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// The container of the short streams may end inside its last sector: some
+// programs state its length without the padding. A stream is read when all
+// its bytes lie within the container, and refused when one does not.
+func TestContainerEndsInsideASector(t *testing.T) {
+	want := content(1717, 1) // 26 short sectors and 53 bytes
+	sound := cfbtest.Compound(map[string][]byte{"Workbook": want})
+	le := binary.LittleEndian
+	root := 512 * (1 + int(le.Uint32(sound[48:])))
+	if got := le.Uint64(sound[root+120:]); got != 1728 {
+		t.Fatalf("the container is of %d bytes, not the 1728 the test is for", got)
+	}
+	with := func(container uint64, edit func(miniFAT []byte, stream []byte)) []byte {
+		b := bytes.Clone(sound)
+		le.PutUint64(b[root+120:], container)
+		if edit != nil {
+			edit(b[512*(1+int(le.Uint32(b[60:]))):], b[root+128:])
+		}
+		return b
+	}
+	for name, c := range map[string]struct {
+		data []byte
+		want []byte // nil for a stream that is refused
+	}{
+		"whole sectors":              {with(1728, nil), want},
+		"some of the padding":        {with(1720, nil), want},
+		"none of the padding":        {with(1717, nil), want},
+		"one byte of the stream":     {with(1716, nil), nil},
+		"the last sector":            {with(1664, nil), nil},
+		"a sector and a byte":        {with(1663, nil), nil},
+		"the stream one byte longer": {with(1717, func(_, stream []byte) { le.PutUint64(stream[120:], 1718) }), nil},
+		// The container's last sector comes first in the stream, which
+		// then needs the whole of it.
+		"the last sector is not the stream's last": {with(1717, func(miniFAT, stream []byte) {
+			le.PutUint32(stream[116:], 26)
+			le.PutUint32(miniFAT[4*26:], 0)
+			le.PutUint32(miniFAT[4*25:], 0xFFFFFFFE)
+		}), nil},
+		// The chain ends in the container's last sector before the stream
+		// has its length: what it holds there is not stated.
+		"the chain ends early": {with(1717, func(_, stream []byte) { le.PutUint64(stream[120:], 1750) }), nil},
+	} {
+		f, err := cfb.Open(bytes.NewReader(c.data), int64(len(c.data)))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		s, err := f.Open("Workbook")
+		if c.want == nil {
+			if !errors.Is(err, cfb.ErrDamaged) {
+				t.Errorf("%s: %v, not ErrDamaged", name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got := readAll(t, s); !bytes.Equal(got, c.want) {
+			t.Errorf("%s: the %d bytes read are not the stream's", name, len(got))
+		}
+	}
+}
