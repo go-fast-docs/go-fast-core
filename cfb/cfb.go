@@ -414,7 +414,11 @@ func (f *File) stream(start uint32, size int64, short bool) (*Stream, error) {
 	}
 	s.sectors = make([]uint32, 0, want)
 	for n := start; int64(len(s.sectors)) < want && n != endOfChain; n = f.miniFAT[n] {
-		if int64(n) >= int64(len(f.miniFAT)) || int64(n+1)<<s.shift > f.mini.size {
+		// The container may end inside its last sector: some programs state
+		// its length without the padding. What the stream has in a sector
+		// must lie within the container, not the whole of the sector.
+		need := min(int64(1)<<s.shift, size-int64(len(s.sectors))<<s.shift)
+		if int64(n) >= int64(len(f.miniFAT)) || int64(n)<<s.shift+need > f.mini.size {
 			return nil, fmt.Errorf("%w: a short chain leads to sector %d", ErrDamaged, n)
 		}
 		s.sectors = append(s.sectors, n)
