@@ -118,3 +118,21 @@ func hexByte(a, b byte) (byte, bool) {
 	y, ok2 := d(b)
 	return x<<4 | y, ok1 && ok2
 }
+
+// ListStyleLevel returns the list level that one of Word's built-in list
+// style names states ("List Bullet 3" is 3), or 0.
+func ListStyleLevel(name string) uint8 {
+	n := strings.ToLower(trimSpace(name))
+	if len(n) < 6 || !strings.HasPrefix(n, "list") {
+		return 0
+	}
+	d := n[len(n)-1]
+	if d < '2' || d > '5' || n[len(n)-2] != ' ' {
+		return 0
+	}
+	switch trimSpace(n[4 : len(n)-2]) {
+	case "", "bullet", "number", "continue":
+		return d - '0'
+	}
+	return 0
+}

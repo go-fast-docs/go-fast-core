@@ -39,3 +39,14 @@ func TestKindOfStyle(t *testing.T) {
 		}
 	}
 }
+
+func TestListStyleLevel(t *testing.T) {
+	for name, want := range map[string]uint8{
+		"List Bullet 3": 3, "list number 2": 2, "List 5": 5, " List Continue 4 ": 4,
+		"List Bullet": 0, "List": 0, "List Bullet 1": 0, "List Bullet 6": 0, "List Paragraph 2": 0, "Listing 2": 0, "List Bullet3": 0, "My List 2": 0,
+	} {
+		if got := ListStyleLevel(name); got != want {
+			t.Errorf("%q: %d, want %d", name, got, want)
+		}
+	}
+}
