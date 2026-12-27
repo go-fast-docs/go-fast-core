@@ -102,4 +102,6 @@ The documentation of each function is on [pkg.go.dev](https://pkg.go.dev/github.
 
 Schema version 0.5: the `schema_version` in every document, which changes only when a field is removed or its meaning changes ([Schema evolution](docs/model.md#schema-evolution)). The module is before v1.0, and a minor version may change the Go API. Every change is in [CHANGELOG.md](CHANGELOG.md), and those not yet released are in [`changelog.d`](changelog.d).
 
-The licence is in [LICENSE](LICENSE); the data taken from other works is listed in [NOTICE](NOTICE).
+## Licence
+
+Apache License 2.0, see [LICENSE](LICENSE), with the credits to keep in [NOTICE](NOTICE). Releases up to v0.18.0 were published under the MIT License and stay under it. The licence does not cover the go-fast name and logo: [TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md) says what they may be used for. NOTICE also lists the data taken from other works, with its terms.
