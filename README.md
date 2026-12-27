@@ -104,4 +104,6 @@ Schema version 0.5: the `schema_version` in every document, which changes only w
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE), with the credits to keep in [NOTICE](NOTICE). Releases up to v0.18.0 were published under the MIT License and stay under it. The licence does not cover the go-fast name and logo: [TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md) says what they may be used for. NOTICE also lists the data taken from other works, with its terms.
+go-fast-core is licensed under the [Apache License 2.0](LICENSE). Attribution notices are in [NOTICE](NOTICE). The third-party data included in this library is listed there with its terms. Versions up to v0.18.0 were released under the MIT License.
+
+The go-fast name and logo are not covered by the licence. See the [trademark policy](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md).
