@@ -819,7 +819,7 @@ Code that more than one library needs lives here once, so that a fix is made onc
 | `RuleComment` | a comment holding `--`, or whose text ends with `-` |
 | `RuleCDATAEnd` | `]]>` in text, as written (`]]&gt;` is allowed), wherever the text is cut into tokens |
 | `RuleEndTag` | an end tag holding more than its name and white space |
-| `RuleTextOutside` | text other than white space, a CDATA section or a reference before or after the root element |
+| `RuleTextOutside` | text other than white space, a CDATA section or a reference, one to white space too (`&#32;`), before or after the root element |
 | `RuleSecondRoot` | an element after the root element |
 | `RuleNoRoot` | input read to its end without an element |
 | `RuleDeclaration` | an XML declaration (`<?xml`, in any case) anywhere but at the start of the input |

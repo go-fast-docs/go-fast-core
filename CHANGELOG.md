@@ -18,6 +18,8 @@
   - `fieldcode.Words` and `fieldcode.Symbol`: the words of a field's instruction, and the character a SYMBOL field shows (go-fast-msbin's, go-fast-ooxml's and go-fast-rtf's).
   - `ListStyleLevel`: the level that a built-in list style of Word names (go-fast-msbin's and go-fast-ooxml's).
   - For commands: `AddTimeoutFlag`, `StartFile`, `TimeoutError` and `DefaultTimeout` (all nine commands'), and `HeldOutput` (go-fast-msbin's and go-fast-ooxml's).
+- **A reference to white space before or after the root element is counted as text outside the root element** (`&#32;`, `&#xd;`), as every other reference there is: XML allows none. What is read is the same; a library that reports what `Malformed` counts names the place in `input.repaired`. Found by fuzzing: a file cut short inside such a reference was counted, and the whole file was not.
+  - New cases "references to white space outside the root" (`TestMalformedCounted`) and "reference to white space outside the root" (`TestMalformedAtTheEnd`); they failed before the change.
 
 ## v0.15.3 (2026-12-26)
 

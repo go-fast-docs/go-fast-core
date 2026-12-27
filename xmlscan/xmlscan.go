@@ -3911,6 +3911,11 @@ func (s *Scanner) decodeText(raw []byte) ([]byte, int) {
 	for i < len(raw) {
 		switch c := raw[i]; c {
 		case '&':
+			if len(s.stack) == 0 {
+				// No reference may stand there, one to white space
+				// neither, which the text read does not show.
+				s.textOutside(raw[i : i+1])
+			}
 			var n int
 			var stop bool
 			buf, n, stop = s.reference(buf, raw[i:])
