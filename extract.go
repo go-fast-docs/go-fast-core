@@ -403,7 +403,7 @@ func (o *Options) ExtractChild(ctx context.Context, name, mime string, r io.Read
 		return d
 	}
 	if o == nil || o.Child == nil {
-		// Content left out is never info (README, Warnings).
+		// Content left out is never info (docs/warnings.md).
 		return stub(SeverityWarning, WarnChildNotExtracted, "no child extractor supplied")
 	}
 	if limit := ResolveLimit(int64(o.Limits.MaxDepth), DefaultMaxDepth); int64(o.Depth) >= limit {

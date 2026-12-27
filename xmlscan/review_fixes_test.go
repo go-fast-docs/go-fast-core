@@ -167,8 +167,8 @@ func (r *errAtEnd) Read(p []byte) (int, error) {
 
 // A reference a reader's error cuts short is text as written, to the
 // error, and not counted in Repairs: nothing the error cuts short is
-// repaired as at a clean end (README, "At the end of the input";
-// CORE-R23). At a clean end it is kept as written and counted in
+// repaired as at a clean end (docs/xml-scanner.md, "At the end of
+// the input"). At a clean end it is kept as written and counted in
 // Repairs, as before.
 func TestReferenceCutByReaderError(t *testing.T) {
 	budget := errors.New("budget")

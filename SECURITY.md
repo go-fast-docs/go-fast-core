@@ -19,7 +19,7 @@ Any of the following is a bug to report, whatever the input:
 - a panic, a stack overflow, or a call that does not return;
 - memory or time beyond what the limits allow;
 - Markdown or HTML of a renderer in which text of a document becomes markup
-  that the README does not say it writes.
+  that the [documentation](docs/output.md) does not say it writes.
 
 ## What the module does not do
 
@@ -31,12 +31,12 @@ Any of the following is a bug to report, whatever the input:
 
 ## What the caller decides
 
-- **Limits.** `gofastcore.Limits` holds the limits every library applies; the
-  README's sections on them say what each counts and what happens at it. The
+- **Limits.** `gofastcore.Limits` holds the limits every library applies; the [documentation](docs/limits.md)
+  says what each counts and what happens at it. The
   limit on text grows with the size of the file, so a service that reads
   files from strangers sets `Limits.MaxTextBytes` itself: a document may take
-  16 times that limit in memory (the README, "How much text a file may
-  become").
+  16 times that limit in memory ([How much text a
+  file may become](docs/limits.md#how-much-text-a-file-may-become)).
 - **Time.** Nothing here sets a limit of time but the commands' `-timeout`.
   Give a library's `Extract` a context with a deadline.
 - **What the text says.** Extracted text comes from the file. A program that

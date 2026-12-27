@@ -809,10 +809,9 @@ func CellName(row, col int32) string {
 
 // Follow puts each note on a cell of a table at the table's place, so
 // that it follows the table rather than sit among the blocks of the rows
-// the table spans (rules 8 and 9 of the README). The notes of a table follow it in the order of
-// their cells; at one cell, comments come before drop-down lists, as
-// they are given. A note on a cell outside every table stays at its
-// cell.
+// the table spans. The notes of a table follow it in the order of their
+// cells; at one cell, comments come before drop-down lists, as they are
+// given. A note on a cell outside every table stays at its cell.
 func Follow(tables, notes []Placed) {
 	if len(tables) == 0 || len(notes) == 0 {
 		return

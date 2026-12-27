@@ -258,7 +258,7 @@ func (s *Scanner) convert(enc charset.Encoding) {
 // end of the input is part of the end, which cuts its code unit short. At
 // a clean end it is left out, counted in Stats.Repairs, so that the input
 // ends before it, and what it cuts short is read as what the end cuts
-// short (README.md, "At the end of the input"): its completion may be any
+// short (docs/xml-scanner.md, "At the end of the input"): its completion may be any
 // character, markup's among them. Read as U+FFFD, it would be a character
 // that ends what comes before it. With a reader's error it is handed on,
 // and the decoder leaves out the character the error cuts short.

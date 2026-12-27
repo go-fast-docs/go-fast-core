@@ -20,8 +20,8 @@ import (
 // (RefsCut). Repairs and replaced characters are not cuts.
 //
 // A reader reports a non-zero count with the shared code limit.exceeded
-// at severity error, as every cut a bound makes is reported (core README,
-// Bounded input), with CutMessage as its message.
+// at severity error, as every cut a bound makes is reported (docs/
+// conventions.md, Bounded input), with CutMessage as its message.
 func (st *Stats) Cuts() int {
 	return st.AttrsCut + st.ValuesCut + st.NamesCut + st.BindingsCut + st.EntitiesCut + st.Flattened + st.DeepNamed + st.DeepBindings +
 		st.DoctypesCut + st.TagsCut + st.PIsCut + st.RefsCut
@@ -246,10 +246,10 @@ const (
 // and the scanner reads past it, keeping what is written. Nothing inside
 // an element that Scanner.Skip passes over without reading it is counted,
 // nor an attribute value that is not read, nor the name of an attribute
-// past MaxAttrs. Some rules are not counted: README.md, XML scanner,
+// past MaxAttrs. Some rules are not counted: docs/xml-scanner.md
 // lists them. A place is counted only where the bytes read show the rule
 // broken, whatever bytes would follow them: what the end of the input
-// cuts short is not counted (README.md, "At the end of the input"), so
+// cuts short is not counted (docs/xml-scanner.md, "At the end of the input"), so
 // XML that breaks no rule, cut anywhere by a limit, counts none.
 type Malformed [NumRules]int
 

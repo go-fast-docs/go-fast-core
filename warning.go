@@ -310,7 +310,7 @@ func C1ReadAsWindows1252Message(mapped, replaced int, where string) string {
 
 // ExternalReferenceMessage is the message of WarnInputExternalReference,
 // worded the same in every library. n is the number of places in the
-// input that refer outside it, counted as the README says (the same
+// input that refer outside it, counted as docs/warnings.md says (the same
 // address used in two places counts twice). detail, when it is not
 // empty, says what they are ("linked pictures, a template") and is put in
 // brackets; a library that names a single reference (an attachment's

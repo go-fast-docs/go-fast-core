@@ -269,8 +269,8 @@ func swapped(got, want string) bool {
 	return strings.Join(strings.Fields(got), " ") == strings.Join(strings.Fields(want), " ")
 }
 
-// The examples of the README's text conventions, span for span.
-func TestShownReadme(t *testing.T) {
+// The examples of the text conventions (docs/output.md), span for span.
+func TestShownConventions(t *testing.T) {
 	hidden := gofastcore.Span{Display: gofastcore.DisplayHidden}
 	for _, c := range []struct {
 		name   string

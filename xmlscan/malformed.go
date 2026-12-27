@@ -360,8 +360,8 @@ func (s *Scanner) endsInput(b []byte) bool {
 
 // cutByError reports whether b, a slice of the window, runs to the end of
 // the input and that end is a reader's error: what b ends with is cut
-// short by the error, and is not repaired as at a clean end (README, XML
-// scanner, "At the end of the input"): a reference it cuts short is text
+// short by the error, and is not repaired as at a clean end (docs/
+// xml-scanner.md, "At the end of the input"): a reference it cuts short is text
 // as written, to the error, and not counted in Repairs.
 func (s *Scanner) cutByError(b []byte) bool {
 	return s.late != nil && s.endsInput(b)
