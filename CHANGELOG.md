@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.19.0 (2026-12-27)
+
+- **The licence is the Apache License 2.0**, where it was MIT. Commercial use, changes and forks are free as before, and nothing you build with it has to be opened. New are a grant of patent rights, credits in `NOTICE` that stay with every copy, a note in files that somebody changed, and the plain statement that the licence gives no right to the go-fast name and logo ([TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md)). Releases up to v0.18.0 stay under MIT.
+
 ## v0.18.0 (2026-12-27)
 
 - **Text that a tracked change removed is struck out in Markdown: `~~March~~`.** It was written as an ordinary paragraph, so that a document converted for the web showed what its author had deleted as if it were text of the document. HTML had it in `<del>` already. Plain text has no way to say it. `-emphasis=false` leaves the marks out, as it does all others. **The Markdown of documents with tracked changes changes.**
