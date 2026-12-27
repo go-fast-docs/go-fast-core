@@ -13,7 +13,7 @@
 //     instruction, the document type declaration and a character
 //     reference are read whole up to Options.MaxTokenBytes; one longer is
 //     cut there, counted in Stats (TagsCut, PIsCut, DoctypesCut, RefsCut),
-//     and the scan reads on after it (README.md, XML scanner, says what
+//     and the scan reads on after it (docs/xml-scanner.md says what
 //     each cut keeps). Input in memory (NewBytes) is read through a window
 //     that slides over it, so that it is bounded as a reader's is.
 //     Windows are pooled: Release hands one back.

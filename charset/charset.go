@@ -768,7 +768,7 @@ func win1252(b byte) rune {
 // character of that byte), and false for any other code point or for one
 // of the five C1 values the table leaves alone. Package clean reads
 // every such code point in text by it, however the file wrote it (the
-// text conventions of the README).
+// text conventions, docs/output.md).
 func C1(r rune) (rune, bool) {
 	if r < 0x80 || r >= 0xA0 {
 		return 0, false

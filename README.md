@@ -1,913 +1,105 @@
 # go-fast-core
 
-The shared document model and extractor interface for the go-fast-* extraction libraries. Standard library only.
+The document model and the shared code of the go-fast libraries, which read documents of every common format into one structure. Standard library only.
 
-Every extractor (`go-fast-pdf`, `go-fast-ooxml`, `go-fast-odf`, `go-fast-html`, `go-fast-rtf`, `go-fast-email`, `go-fast-msbin`, `go-fast-xml`) returns the same `*gofastcore.Document`, so chunkers, indexers and knowledge-graph builders are written once and work for every format.
+Every library of the series returns the same `*gofastcore.Document`, so a program that splits, indexes or converts documents is written once and works for every format. A document has its text in reading order as headings, paragraphs, lists, tables, notes and images, each with its place in the source, so that what is found can be cited.
+
+You need this module to work with what the libraries return, or to write a library of your own. To read documents, start with the command and package that read them all, [go-fast](https://github.com/go-fast-docs/go-fast), or with the library of one format:
+
+| Library | Reads |
+|---|---|
+| [go-fast-pdf](https://github.com/go-fast-docs/go-fast-pdf) | PDF, XPS and OpenXPS |
+| [go-fast-ooxml](https://github.com/go-fast-docs/go-fast-ooxml) | Word, Excel, PowerPoint and Visio files since 2007, and Office 2003's XML |
+| [go-fast-msbin](https://github.com/go-fast-docs/go-fast-msbin) | the binary Office files before them: .doc, .xls, .ppt |
+| [go-fast-odf](https://github.com/go-fast-docs/go-fast-odf) | OpenDocument: text, spreadsheets, presentations, drawings |
+| [go-fast-html](https://github.com/go-fast-docs/go-fast-html) | HTML, Markdown, EPUB, CSV, JSON, YAML, notebooks, subtitles, plain text |
+| [go-fast-xml](https://github.com/go-fast-docs/go-fast-xml) | XML, with profiles for 26 schemas |
+| [go-fast-email](https://github.com/go-fast-docs/go-fast-email) | mail, mailboxes, Outlook messages, calendars, contacts |
+| [go-fast-rtf](https://github.com/go-fast-docs/go-fast-rtf) | RTF |
+
+## Install
+
+```sh
+go get github.com/go-fast-docs/go-fast-core
+```
+
+It needs Go 1.26 or later. The package is named `gofastcore`.
+
+## Example
+
+A library reads a file; what it returns is this module's `Document`:
 
 ```go
-import "github.com/go-fast-docs/go-fast-core" // package gofastcore
-```
+import (
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-pdf"
+)
 
-**Status: schema version 0.5.** The module's version is its latest tag, listed in [CHANGELOG.md](CHANGELOG.md); the schema version is the `schema_version` in every document and changes only as [Schema evolution](#schema-evolution) says. Schema 0.1 was agreed with the PDF extractor over two review rounds on 2026-11-18. Schema 0.2 (2026-11-20) replaced the hidden-text verdicts with what a file declares about display; see [What the file declares](#what-the-file-declares). Schema 0.3 (2026-12-01, module v0.2.0) removed the stored kind `generator`, narrowed `Continued` (go-fast is not a chunker) and fixed `part.no_text` at info. Schema 0.4 (module v0.3.0) moved a code block's language from `Attrs["language"]` to `Block.Language`. Schema 0.5 (2026-12-16) made an image's `id`, `width`, `height` and `data` those of the picture as the document shows it, cropped, turned and mirrored; they were those of the picture as the file stores it. New with it is the field `crop`, and what an `id` has after the name of the picture: the pixels that are left, the position, and `-r0` where a name itself ends so ([Images](#images)). Changes are in [CHANGELOG.md](CHANGELOG.md). Changes not yet released are in [`changelog.d`](changelog.d), one file for each.
-
-## Series conventions
-
-- **Naming.** Every package carries the brand prefix: `gofastcore`, `gofastpdf`, `gofasthtml`. No package in the series shares a name with a standard library package, so callers never need an import alias.
-- **Layout.** A library's public API is in its module root. Implementation goes under `internal/`, the CLI under `cmd/`. No `pkg/` directory.
-- **Format-specific settings.** `Options` holds only what every format understands. Settings for one format (for PDF: the most one stream may decode to, the cache budgets, whether tables are found by their rules, whether text outside the page is left out, whether the pictures of scanned pages that hold their text are held back) are fields on that library's extractor value: `(&gofastpdf.Extractor{...}).Extract(...)`.
-- **Dependencies.** `go-fast-core` imports only the standard library. A library's package imports only the standard library and `go-fast-core`, never another extractor; its command may import another go-fast extractor to hand on embedded documents (see [Embedded documents](#embedded-documents)), but only lightly and only one way: no two modules of the series may depend on each other, directly or through others. Core is the hub, and routing between formats is the umbrella command `gofast`'s; a library's command that meets an embedded document it cannot read lists it and leaves it to `gofast`. Any other dependency must be challenged.
-- **Go version.** Every module of the series requires the oldest Go release the Go team still supports (it supports the two newest), and its CI tests that release and the latest stable one. When Go ships a new release, each module raises its minimum at its next release. Today that is Go 1.26. The JSON a document is written as does not depend on the toolchain (see JSON).
-- **Pinned versions.** A library requires `go-fast-core`, and a command other go-fast modules, at a tag or at the pseudo-version of a pushed commit. No `replace` directive or `go.work` file is committed.
-- **Bounded input.** Every input is read within `Options.Limits`: what a file decides (its size, how much it decompresses to, how much text it becomes, how many parts and how deep its embedded documents go) is bounded. Reaching a bound truncates the document with a `limit.exceeded` warning, or is `ErrLimitExceeded` when there is no document yet. The same holds for the fixed bounds a library keeps of its own (the longest field instruction it reads, the most columns of a table): what they cut or leave out is reported with `limit.exceeded`, never dropped silently. This covers anything that would appear in the output: text, table cells, notes, metadata values, names (authors, sheet, slide and attachment names, the name an embedded document is given), labels and addresses. A bound on data used only inside the library (a lookup key, an internal part name, a style name used only to match) loses nothing and needs no warning. A bound small enough that ordinary files reach it (a subject of 90 Chinese characters is 270 bytes) is raised, not warned about. The code is `limit.exceeded`, at severity `error`, for every such cut; a library does not report the same event under a code of its own. Warnings are bounded too: see [Warnings](#warnings).
-- **Nothing fetched or run.** The libraries never run what a file contains (macros, scripts, actions) and never fetch or send anything a file refers to. They report that it is there (`input.active_content`, `input.external_reference`).
-- **Layering.** The shared model is the common denominator across formats. An extractor may offer a richer native API beside it (for PDF: word and line boxes, font names and sizes, glyph positions). Those details stay out of core.
-- **Preserve content.** Anything that is real content, whether it carries meaning or provides context, is preserved where possible. Normalizing a representation is fine (a ligature to its letters, `\r\n` to `\n`); dropping or flattening something the author put there is not. This is why tabs are kept in text, running headers and footers are tagged instead of removed, and an attachment that cannot be extracted is still listed.
-- **Report what the file declares; never judge.** Content the file says is not shown, or draws with no ink, is extracted like any other and carries that declaration. The libraries do not judge whether text is visible, suspicious or safe. See [What the file declares](#what-the-file-declares).
-- **No OCR.** The go-fast libraries extract what the file contains. They report what they found and leave the next step to the caller.
-- **Not a text splitter or chunker.** The libraries prepare a document's content for retrieval systems and knowledge bases: easy to process, with every block citable back to the precise place in the source (`Loc`, `Table.RowLocs`). They never split text, a block or a table by size or count. Blocks follow the document's own structure (a paragraph, a heading, a table, a cell, a record, a member of a data file), however long. Splitting text into chunks has to be tuned to the embedding model and the system being built, so it is the consumer's job. A bound for safety (see Bounded input) truncates and reports `limit.exceeded`; it never cuts a block into pieces that continue. The only pieces are those the source itself makes across a part boundary (a paragraph over a page break) and those a caller asks for (a sheet read in bands of rows the caller chooses).
-
-## The model
-
-```
-Document
-├── Source      format, name, MIME, size
-├── Metadata    title, authors, dates, language, extra
-├── Outline[]   the source's own table of contents (PDF bookmarks, epub nav)
-├── Parts[]     the format's natural unit: page, slide, sheet, chapter, message, body;
-│   │           and, last, what the file stores and shows nowhere (stored)
-│   ├── Blocks[]    content in reading order
-│   └── Warnings[]  what went wrong in this part
-├── Children[]  embedded documents (attachments, archive members), each a full Document
-└── Warnings[]  what went wrong for the document as a whole
-```
-
-A block has a `Kind`, usually `Text`, and kind-specific fields:
-
-| Kind | Text | Level | Other fields |
-|---|---|---|---|
-| `heading` | heading text | 1–6 | `Marker` for a numbered heading; `Attrs["level"]` if the source level is deeper than 6; `Attrs["style"]` `title` or `subtitle` for a heading the paragraph style Title or Subtitle made |
-| `paragraph` | paragraph text | | `Marker` |
-| `list_item` | item text without the marker | nesting depth, from 1 | `Ordered`, `Marker` |
-| `table` | empty | | `Table` (rows of cell strings, header row count, which may be every row where the file declares a table's only rows headers, merges, details of cells); `Attrs`: `name`, `role` (`chart`, `pivot`), for a chart `chart`, `x_axis`, `y_axis` |
-| `image` | alt text or description | | `Image` (id, MIME, pixel size, what the document crops, optional bytes, the address the image links to when it is a link) |
-| `code` | verbatim code | | `Language` |
-| `quote` | quoted text | nesting depth, from 1 | `Marker` |
-| `caption` | caption text | | `Marker` |
-| `footnote` | note text | | `Marker` |
-| `formula` | LaTeX, UnicodeMath or plain text | | `Marker` (its number); `Attrs["notation"]`: `latex`, `unicodemath`, `plain` |
-| `note` | speaker note, comment, text removed by a tracked change, field instruction, or the values of a drop-down list | | `Marker`; `Attrs`: `type`, `author`, `date`, `field` |
-| `header`, `footer` | running page header/footer | | `Marker` |
-| `thematic_break` | empty | | |
-
-A `thematic_break` is a break between topics or scenes that the source declares: an HTML `<hr>`, a Markdown `---`, Word's horizontal line, an empty paragraph in LibreOffice's Horizontal Line paragraph style (`Horizontal_20_Line`, which is how LibreOffice writes an `<hr>`). A named style counts as a declaration, as a heading style does. It is always `native`: a bordered or ruled paragraph, a drawn line or a row of asterisks is formatting, not a declared break, and no break is inferred from it (`Validate` rejects an `inferred` one). It is a boundary a chunker can split on. It has no text, is never `Continued`, and `Markdown()` writes it as `---`; `Text()` writes nothing for it, since blocks are already separated by a blank line. Page, column and section breaks are layout, not content, and are not emitted as blocks: a paged format already has its pages as parts.
-
-Every block may also carry:
-
-- `Origin`: `native` when the source declares the block's kind, level and boundaries (a docx style, an HTML tag, a tagged-PDF element, a PDF outline entry), `inferred` when the extractor deduced them from geometry or fonts. Absent in JSON means `native`. It does not cover the block's position in the reading order: a PDF image is `native` even though where it falls among the text is inferred.
-- `Display`: the reasons the file declares that content in this block is not shown (`hidden`) or drawn with no ink (`no_ink`). Absent in JSON means the file declares neither, which says nothing about whether a reader can see the text. See [What the file declares](#what-the-file-declares).
-- `Continued`: this block continues the nearest block of the same kind before it: the last one of the previous part, such as a paragraph split by a page break or a table that goes on over the next page, or a piece a caller asked for (a sheet read in bands of rows). Nothing is split by size (see [Series conventions](#series-conventions)), so a block never continues one in the same part, and `Validate` rejects one that follows a block of its kind in its part. A continued table has the columns of the table it continues. The renderers run a continued block on to the one it continues when that is the block written just before it, or when only footnotes stand between them (the notes at the foot of the page where a paragraph is cut): the continued block is then written first and the footnotes after it. Any other block written between the two, such as a footer included by `Furniture`, keeps them apart, and a part rendered by itself has no block before it.
-- `Loc`: where it came from. `BBox` for paged formats, `Range` (A1 notation) for sheets, `Offset`/`Length` (bytes) for formats with a byte span a reader can open (text and markup, RTF, mail, and the XML members of a package, named by `Path` where they are not the part's `Path`; a `length` with no `offset` begins at byte 0, since JSON leaves out an offset of 0), `Chars`/`CharsLength` for a format counted in characters (a Word 97-2003 document's character positions, UTF-16 code units; 32 bits, as Word keeps them), `Page` for the page on which the program that saved a flowing document last laid the block out, where the file records it (a declared fact about that layout, which another program may break differently; a format with a part per page gives the page as the part), `PageLabel` (JSON `page_label`) for the page the file says the block is on, by the label a reader cites it by (`xii`, `47`: an e-book's page-break marker or page list, naming the pages of a printed edition, or a PDF's page labels), given only where the file states it and as the file writes it, never numbered by an extractor (it is not `Page`, which counts the file's own last layout; a block may have either or both; a format with a part per page gives it on every place on a labelled page, each block, table row and attached file, and the part's `Name` may give it too: PDF's page labels, in `Name` where the label is not the page's number), `Anchor` for formats where the source itself names its blocks (a Word paragraph id, an HTML `id`, an e-book fragment), `Element` for the path of element names from the root to the element a block of markup was made from (`Publication/Texte/Paragraphe`, prefixes as written; not an identifier: every element at that path has it). This is what lets a retrieval hit be cited. A table may also say where each row came from, in `Table.RowLocs` (JSON `row_locs`): empty, or one location per row; and where each column's values came from, in `Table.ColLocs` (JSON `col_locs`): the cells a chart's series plots, as a `Range` that names its sheet (`Sheet1!B2:B10`).
-- `Spans`: inline bold/italic/link ranges over `Text` (optional), the identifiers the source gives places inside the block (`anchor`, with the links; an HTML `id` on an element in a paragraph), and the ranges that carry a `Display` reason (always present when the reason applies to only part of a block).
-
-**A name with a control character is a path with the character escaped** (`PathEscape`). A path holds no control character (`PathOK`), and the names of a file may: a compound file names its property streams with one in front (U+0005 before `SummaryInformation` and `DocumentSummaryInformation`, U+0001 before `CompObj` and `Ole`, U+0003 before `ObjInfo`). Such a name is given with each control character written as a percent sign and the two upper-case hexadecimal digits of each byte of its UTF-8 form, and each percent sign of that name as `%25`: `%05DocumentSummaryInformation`. A consumer gets the name back with `PathUnescape(path)`, which returns any other path as it is. A name with no control character is given as it is, percent signs included (`word/media/image%201.png`), so no path given before changes; the one thing a path alone then does not tell is whether `a%05b` is that name or the name with U+0005 in it, which holds only for a name whose every percent sign is part of such an escape. A name that is not valid UTF-8 has no path, as before.
-
-A part may carry `Path`: where it stands in a file that is a package of members (an EPUB chapter's member path). A link a block makes to another part of the same document (`Span.Href`, `Image.Href`) is written with that part's `Path`, then `#` and the fragment, so that it can be followed to the part and to the block whose `Loc.Anchor` is the fragment, or to the span inside a block whose `Anchor` is: a note reference in one chapter to its endnote in another, and the endnote's link back to the reference.
-- `Attrs`: format-specific key/values with no dedicated field.
-
-### Labels, notes and deep headings
-
-- **`Marker` is the label a reader sees with a block**: the label of a list item (`3.`, `(a)`, `4.2.1`), the number of a numbered heading (`2.3`), the mark of a footnote, the label of a box or a clause (`À savoir`, `Article 3`), a formula's number. It is content (a contract refers to "clause 4.2"), it is kept out of `Text`, and `Markdown()` and `Text()` put it back: in front of a heading, list item or footnote in their own form (`## 2.3 Scope`; in Markdown a list item's marker that Markdown does not read as one, `a)` or `4.2.1`, begins the text of a bullet item, `- a) text`, so that every item stays an item of its own, and a footnote is a paragraph that begins `\[^1]: `, not a footnote definition, which renderers leave out when nothing refers to it), in front of any other block with text followed by a space, and after a formula (in Markdown as `\tag*{(1)}` inside a LaTeX display, else on the line after). A block run on to the one before it has none of its own. Code, tables, images and breaks take none.
-- **`note` blocks say what they are in `Attrs`**, under keys every format spells the same way (constants `AttrNoteType`, `AttrAuthor`, `AttrDate`):
-
-  | `type` | Meaning |
-  |---|---|
-  | `comment` | A reviewer's comment or annotation attached to the content |
-  | `deletion` | Text removed by a tracked change. The document's text is given as if the change were accepted; the removed text is kept here |
-  | `speaker` | The speaker's notes of a slide |
-  | `field` | The instruction of a field whose result is in the text (`HYPERLINK ...`, `MERGEFIELD Name`). It is never shown, but that is what a field is, not a declaration: no `Display` reason. It is stored data: always marked `stored=field_code`, so the renderers leave it out unless asked |
-  | `attribute` | Text a markup element keeps in an attribute rather than in its content (`aria-label`, `title`, `placeholder`, an image map area's `alt`), at the element's place, with the attribute's name in `attribute`; and, with `ImagesNone`, an image's alternative text, where the image stood, with the format's own name for it in `attribute` (`Alt`, `alt`, `descr`, `svg:desc`, `Content-Description`). No `Display` reason of its own: it carries the reasons the file declares for the element the attribute is on, those a block of that element's content has (the `title` of an element the page declares hidden is not given as shown), and the note of an image's alternative text those its `image` block has when images are given |
-  | `headers` | The headers of a message that a mail program does not show, one `Name: value` per line. No `Display` reason |
-  | `mime_preamble`, `mime_epilogue` | The text of a multipart message body before its first part and after its last, which no mail program shows. No `Display` reason. It is stored data: marked `stored=outside_parts`, so the renderers leave it out unless asked |
-  | `choices` | The values a control offers to choose from (a spreadsheet cell's drop-down, a drop-down form field or content control, a PDF choice field), one per line in the source's order. A list taken from cells elsewhere is given as the reference to them (`=Lists!$A$1:$A$12`), since those values are already in the text. It follows the control's block, or on a sheet stands at the cells it is for (`Loc.Range`), with the control's name in `field` where the source names one. No `Display` reason |
-  | `picture_text` | The text that a drawing of Windows (a WMF or EMF file) draws, a line for each line drawn: the labels of a diagram, the axes of a chart (Images, below). It follows the `image` block of the drawing, or with `ImagesNone` stands where that would, with its place and its `Display` reasons, and has the ID of the drawing as it is stored in `picture` (`AttrPicture`). A drawing that is shown more than once has it at the first place only, and at a later one too where a renderer can leave out every place before and give that one: each has a `Display` reason that it lacks, or is stored data of another kind; one that stands for an embedded document that is read has none |
-
-  `author` and `date` are as the source gives them.
-- **The values of `type` (on a note), `role` and `stored` are closed sets**, the `Note*`, `Role*` and `Stored*` constants: every format means the same by each, so a consumer can filter on them across formats. A library writes no other value, and `Validate` rejects one. A value a library needs is added to core; a fact only one format has goes under a key of that library's own. `role` says what a block stands for when its kind alone does not: `chart` and `pivot` on a table, `headers` on the block of a message's headers a mail program shows, `signature` on a block of a message's signature.
-- **A table's cells can say more than their text** (`Table.Cells`, an entry only for a cell that has something): where the cell links to (`href`, with `Spans`), the formula whose result it shows (`formula`, never evaluated), and the type of the value it stores with the value where the text does not show it in full (`type`: `number`, `date`, `bool`, `error`, `text`; `value`), both with `Options.Cells`. The renderers write the links, never formulas or values: a formula can hold text nobody sees on the sheet.
-- **Data the file stores and never shows** is read as data, never run, evaluated or followed, with `Attrs["stored"]` saying what it is: `pivot_cache` (the records of a pivot table whose source is gone), `defined_name`, `document_variable`, `custom_xml`, `field_code` (the instruction of a field: every `field` note carries it, and `Validate` checks that), `macro`, `markup_comment` (an HTML or XML `<!-- -->` comment, which no reader displays; it stays where it stands; a reviewer's comment is a `comment` note and is not stored), `form_field` (a field of a form shown on no page), `after_end` (data after the logical end of the file: after an RTF document's closing brace, after a PDF's last `%%EOF`, appended to a zip; the part also carries an `input.trailing_data` warning), `manifest_item` (a resource a publication lists and no chapter shows, such as an EPUB's unused image), `stylesheet` (the text of a style sheet, an HTML `<style>`), `custom_property` (a property the author or a program defined, with its name in `name`: Office's custom properties, OpenDocument's user-defined metadata, RTF `\userprops`, a PDF's document information keys the standard does not define; every library gives them so, not in `Metadata.Extra` and not as `document_variable`, which is Word's variables for fields and macros), `structured_data` (data a page carries for programs and does not show: a JSON-LD script, microdata or RDFa items), `building_block` (a reusable piece a document or template keeps for its author to insert and does not show in its body: a Word glossary entry such as AutoText, a cover page, a text box or the placeholder text of a content control, with its name in `name` and its gallery in `gallery`), `element_data` (values an element carries for programs and does not show: an attribute whose value is a code or keyword, such as a link's type, audience or language, or a label a reading profile gives an element, with the source in `name`; text a reader is shown, such as a link's title, is an `attribute` note instead), `shape_data` (the data a shape of a drawing carries and does not draw, such as Visio's shape data: a table after the shape's own text in its page), `linked_data` (a copy the file keeps of data from an outside source it links to, such as a Visio data recordset: a table in the stored part), `master` (the content of a presentation's master, layout or master page that no slide or page uses, such as a template's: its text, pictures and tables as a slide that used it would be given them, with the master's or layout's name in `name`, in the stored part, where the actions of its shapes are `macro`; given only with `Options.UnusedMasters`, flag `-unused-masters`; a master a slide uses is given on that slide, below), `outside_parts` (the text a multipart message body holds outside its parts, its preamble before the first part and its epilogue after the last, which no mail program shows; the note keeps its type and stays where it stands). `StoredKindNames()` lists them. The program that wrote the file is metadata (`Metadata.Application`), never stored data. Being stored records where the text came from; it sets no `Display` reason. What belongs to the file and to no page, sheet or slide goes in a part of kind `stored`: at most one, the last, with no part-level reason. Stored data that belongs to a page, sheet or slide (the scripts of a PDF page) stays in that part, marked with `Attrs["stored"]`, so that its place is kept: so do the actions of the shapes a presentation's master or layout puts on a slide, given on every slide that shows them, as their text is. The renderers leave out the stored part, and every block marked stored wherever it is, unless `RenderOptions.Stored` is set; `RenderOptions.StoredKinds` includes only the kinds it names (for example only `markup_comment`), in the stored part and elsewhere. To collect all stored data, check `Attrs["stored"]` on every block, not only the stored part. `Options.Parts` selects it only with the whole document, and a reader that gives parts one at a time gives it last.
-- **The value of a form field or control** that its own appearance does not show (a PDF form field, a Word form field or content control) is a block at its place, with the field's name in `Attrs["field"]` (`AttrField`).
-- **Heading levels are 1 to 6.** A source with deeper levels (Word has nine) has them clamped to 6, with the real level in `Attrs["level"]`, and the part carries the `structure.heading_level_clamped` warning at severity `info`. Levels above six are not allowed because Markdown has none.
-
-### Design decisions
-
-- **Flat blocks, no section tree.** Hierarchy is implied by heading levels. Extractors emit in one pass and page workers stay independent.
-- **Parts are self-contained.** A part owns its blocks and its warnings. A page worker fills one `Part` with no shared state and no locking, and a part handed on by itself is complete.
-- **Structure first, Markdown derived.** `Markdown()` and `Text()` render the blocks. Extractors never emit Markdown strings. `Markdown()` writes the links and the formatting of text (Inline Markdown, below), and `Text()` neither. What would make Markdown read the start of a line as structure is escaped, so that a paragraph stays a paragraph: a heading, quote, list or rule marker, a code fence, a `<` followed by a letter, `/`, `!` or `?`, which may start an HTML block (`<div`, `<!--`, `<?php`; an address in angle brackets, `<https://…>`, is left as it is and shown as a link), and a link reference definition (`[1]: https://…`). A list item is written under the nearest item before it at a lower level, at the column where that item's text begins, so a level the source skips is no deeper in Markdown, and a list that resumes after another block begins at the margin.
-- **Provenance, not confidence.** `Origin` says whether structure was declared or guessed. There is no numeric score: heuristics do not produce calibrated probabilities. A consumer that needs certainty treats `inferred` blocks as plain text and chunks by size.
-- **Tables are `[][]string`.** Merged cells put their text top-left and are listed in `Merges`; the other cells a merge covers are empty, but for a covered cell that holds content of its own, which keeps it in its own grid cell, as the file states it there (OpenDocument's covered table cells, ODF 1.3 Part 3 §9.1.5; spreadsheets keep the values of cells a merge covers). Numbers appear as the source displays them: thousands separators, decimals, percent and currency signs as formatted. A table whose cells hold no text (every cell `""`) shows nothing, and `Markdown()` and `Text()` write nothing for it; JSON keeps the block, with its cells' details: a spreadsheet's cells that show nothing but hold a formula, given as a table of their own with `Options.Cells`, so that the Markdown and text are the same with `Cells` and without. A cell holding white space alone holds text.
-- **A spreadsheet cell's text is what the cell holds, white space at its ends included**, as a field of a CSV or TSV file is: a cell that holds `  au bord  ` gives `"  au bord  "`, and one that holds a space alone is not empty (a spreadsheet counts it as not blank). The rule that block text has no white space at its ends (Text conventions) is for blocks, not for cells. Where the format says which white space is the cell's, that is followed: in an .xlsx string only white space marked `xml:space="preserve"` is, and in OpenDocument only what `text:s`, `text:tab` and `text:line-break` write, the rest collapsing as the format says. What a number format adds around the text (padding, a literal space) is not the cell's and is not kept at the ends (`numfmt.Format.TextKept`). `Markdown()` writes a cell's text as it is: a Markdown table ignores the spaces at a cell's ends when it is shown, and a line break at an end is a `<br>` there.
-- **A spreadsheet cell that shows nothing keeps what it holds, with `Options.Cells`.** A cell can hold something and show nothing: a formula whose result is the empty string, a formula stored without a result (`table.formula_no_value`), a zero that its format shows as nothing. Its text is empty, and without `Options.Cells` it is as a cell that holds nothing. With the option it has an entry in `Table.Cells`: its formula, its type and the value it stores. Where it stands in a table of cells that show something, its entry is in that table, and those tables have the shape and the order they have without the option. Such cells outside every one of those tables form tables among themselves, all of empty text, each placed among the sheet's blocks at its first cell; a comment or another note of the sheet follows a table of cells that show something, never one of these. They count against `Limits.MaxCells` and `Limits.MaxTextBytes` as other cells do, hidden rows and columns are declared on them as on other cells, and a place on the sheet has one entry at most. They are not text of the sheet: `part.no_text` and `part.image_only` say what the sheet shows, and are the same with the option and without. A number that is not zero and that its format shows as nothing is not such a cell: it is written in full and declared `hidden` (`numfmt.Format.Number`). The type is given for every cell that stores a number, a date, a truth value or an error, and the value only where the text does not show it in full.
-- **Dates and times stored as values are written in ISO 8601**, whatever the display format: `2026-03-04`, `2026-03-04T14:30:00`, `14:30:00`. This is the one exception to "as displayed", and it applies where the source holds a date as a value with a display format beside it (a spreadsheet cell), not to dates written as text. The reason is that `03/04/2026` means two different days depending on where the file was made, and the file does not always say. The exception standardises and loses nothing: every component the value holds is kept, so a cell with a time of day keeps it, and a fraction of a second is kept where there is one.
-- **Furniture is kept but tagged.** Running headers and footers are `header`/`footer` blocks; the renderers drop them by default.
-- **A sheet's name is written with it.** `Part.Name` of a `sheet` is a heading of level 2 before the first block written of the sheet, in Markdown and HTML, and a line of its own in plain text: once for a sheet given as several parts of one number, not at all for a sheet nothing is written of, and not where its first block continues the part before it. The names of other parts are in their blocks already (a slide's title, a message's subject), or are given by `RenderOptions.PartMarkers`. It is no block: `Part.Blocks` and the JSON are as they were.
-- **Partial results beat errors.** A document that is 95% readable returns with warnings. An error means nothing usable came out.
-
-## Extractor contract
-
-1. All strings are valid UTF-8 and follow the text conventions below.
-2. A block is at least a paragraph-sized unit, never a fragment of a line or word.
-3. Blocks are in reading order. Where the format does not declare order (PDF), order is the extractor's best inference.
-4. A top-level document has at least one part.
-5. `Part.Number` is the part's 1-based ordinal in the source. Numbers strictly increase but need not be contiguous: extracting pages 40–60 yields parts numbered 40 to 60.
-6. A block that runs across a part boundary is either assigned to the part where it starts or split, with `Continued` set on the later piece. Nothing else is split: a block or a table is never cut by size or count, however large (go-fast is not a chunker; see [Series conventions](#series-conventions)).
-7. `Table` is set exactly on `table` blocks, `Image` exactly on `image` blocks.
-8. `Extract` is safe to call from many goroutines and honors context cancellation.
-9. Content the file declares not shown or not inked is extracted like any other and carries the reason in `Display`, never dropped. Nothing else about visibility is judged. Every extractor calls `part.Finish()` on each finished part.
-10. `Document.Parts`, `Part.Blocks` and `Table.Rows` are never nil, so JSON has `[]` and never `null`. A table has at least one row and one column.
-11. Output is deterministic: the same input and options give the same document whatever `Options.Workers` is, including where a limit truncates it.
-
-`doc.Validate()` checks everything mechanical in rules 1, 4, 5, 6 (no block continues one of its own part), 7 and 10, and in rule 9 that `part.Finish()` was called, plus spans, tables, merges, warnings, enum values and the closed sets of `stored`, `type` and `role`. Run it on every test fixture and fuzz output:
-
-```go
-doc, err := gofastpdf.Extract(ctx, f, size, nil)
-if err != nil { t.Fatal(err) }
-if err := doc.Validate(); err != nil { t.Fatal(err) }
-```
-
-### Text conventions
-
-- Text is in logical order, the order in which it is read and typed, also for right-to-left scripts. An extractor that cannot guarantee this for some input says so with a warning.
-- Soft line breaks inside a paragraph are joined with a single space. A `\n` in `Text` means a hard break.
-- End-of-line hyphenation is resolved only when the extractor is certain. Otherwise the hyphen stays and the lines are joined with no space: `inter-` + `national` gives `inter-national`, so a real compound such as `well-` + `known` comes out right.
-- **Ligature characters are written as their letters, everywhere.** The seven presentation-form ligatures U+FB00 to U+FB06 come out as `ff`, `fi`, `fl`, `ffi`, `ffl`, `st`, `st` in every piece of text a library extracts: block text, table cells, markers, part names, outline titles, alt text, and the title, subject, authors and keywords in the metadata. The output is for retrieval, and a search for "office" must find a document that spells it with U+FB01. Nothing wider is done: this is not compatibility normalization, and no other character is rewritten. Strings that identify or address something are left as the source has them: a link target, an image ID, an anchor, the source's file name. Use `Ligature` or `ExpandLigatures` from this package; no library keeps its own table.
-- No string contains a control character (NUL, form feed, carriage return, ...) other than `\n` and `\t`. The C0 controls with no meaning as text and U+007F are removed, counted in `text.control_characters_removed`.
-- **A code point from U+0080 to U+009F is read as the windows-1252 character of its value, in every library.** Unicode makes these 32 code points control characters (C1), and no text means them as that. In real files they are windows-1252 characters written by mistake, as a numeric character reference or as the code point itself: `&#128;` for the euro sign, `&#146;` for an apostrophe, `&#150;` for a dash. So U+0080 is read as `€`, U+0092 as `’`, U+0085 as `…`, and so on for the 27 that windows-1252 defines, by the table of the WHATWG Encoding standard (`charset.C1`), the one the HTML standard uses for numeric character references. The five windows-1252 leaves undefined (U+0081, U+008D, U+008F, U+0090, U+009D) are replaced by U+FFFD, so that the place shows; none is removed. This reads a mistake as what its writer meant, as the HTML standard does for numeric references, and the warning `text.c1_read_as_windows_1252`, at severity `warning` with both counts, tells a consumer it happened. The evidence is the series' development files, counted as code points in the text go-fast-xml gives for them: of 9,335 XML files, 93 have 1,055 such code points in the text of their blocks (French legal and procurement text), 694 of them the euro sign, 210 the apostrophe and 19 with no windows-1252 character, and 4 more in their metadata; removed, as they were before this rule, "800.000 € au titre de l’article 700" came out as "800.000 au titre de larticle 700", and "L. 761-1", its hyphen written `&#143;`, as "L. 7611" (now `L. 761\uFFFD1`, with U+FFFD where the hyphen was meant: U+008F is one of the five).
-- **U+0085 is the ellipsis, not a line end or white space.** It follows the rule above everywhere: 394 in the text of the blocks of 29 of the development files, each where an ellipsis belongs ("pour (`&#133;`) la chose jugée"). XML 1.0 makes U+0085 an ordinary character; XML 1.1 reads a literal U+0085 (not a reference to it) as a line end, and such a document's U+0085 is read as an ellipsis too: no file seen holds one meant as a line end, while the mistaken windows-1252 character is what real files hold. The line and paragraph separators U+2028 and U+2029 remain line ends.
-- Block text is not empty and has no leading or trailing whitespace.
-- A span covers at least one character. A span with a style or a link covers no white space at its start or its end, in every kind of block, code included. White space here is what Go's `unicode.IsSpace` says, at a span's ends as at a block's: the no-break space (U+00A0) and the narrow one French puts before `;` `?` `!` (U+202F) are white space, the zero-width space (U+200B) is not.
-- Display reasons cover what the file declares, white space included, so that taking their ranges out of the text gives the text the file shows: where Word hides " hidden" in "Closing hidden.", the span is " hidden", and the text without it is "Closing.". Where the format collapses white space, they also cover the white space that collapsing joins or drops once the passage is gone: in HTML `a <span hidden>x</span> b` gives "a x b" with "x " hidden, as a browser shows "a b", while Word's "a " + hidden "x" + " b" shows two spaces and has "x" hidden. `blocktext` settles this for the readers built on it. One case cannot be written as ranges: white space shown that joined white space of another kind in a hidden passage (a line feed or tab) stays as the text has it. A hidden line break keeps the white space shown before it: Word's "four ", a hidden `w:br` and "five." give "four \nfive." with the line feed hidden, which shows as "four five.". A span with display reasons alone may start or end with white space, or be white space only. Where a style or link and a reason cover the same range with white space at its ends, they are two spans: the reason on the range, the style or link on the range less that white space.
-- Code blocks that the source declares as code are verbatim: the ligature and whitespace rules do not apply to them, because there the character is what the author typed. Code that an extractor infers from layout (PDF) has no such claim, and its ligatures are expanded like any other text.
-- Unicode normalization form is not guaranteed (normalization is not in the standard library).
-
-`Validate` enforces the rules it can check mechanically: no control characters in any string, no unexpanded ligatures in any of the text listed above (code blocks excepted), trimmed non-empty block text, and styles and links with no white space at their ends.
-
-### JSON
-
-`parts`, `blocks` and `rows` are always arrays, `[]` when empty and never `null`, so a consumer can iterate them without a nil check on a failed page or an unextracted child.
-
-The model has no custom JSON marshalers: `encoding/json` checks again, byte by byte, whatever a `MarshalJSON` returns, which would make `json.Marshal` and `json.Encoder` slower than they are without one. The guarantee comes from the lists never being nil: `New` creates an empty parts list, `part.Finish()` makes an empty blocks list, and a table has at least one row and one column. `Validate` rejects a nil list.
-
-`Document.AppendJSON(dst, opts)` (and `Part.AppendJSON`, `Block.AppendJSON`, for a command that writes a document a part or a block at a time) writes the bytes `encoding/json` writes, faster: no reflection, and no allocation once `dst` has room; only the keys of a part, a block and a span come in another order (below). `JSONOptions` says how: `EscapeHTML` as `json.Encoder.SetEscapeHTML(true)` (what `json.Marshal` does), `Prefix` and `Indent` as `json.Encoder.SetIndent`. The zero options, or nil, give what a `json.Encoder` writes after `SetEscapeHTML(false)`, as the commands of the series write, without the newline `Encode` adds:
-
-```go
-opts := &gofastcore.JSONOptions{Indent: "  "} // as SetEscapeHTML(false) and SetIndent("", "  ")
-buf, err := doc.AppendJSON(buf[:0], opts)
+doc, err := gofastpdf.Extract(ctx, f, size, &gofastcore.Options{Images: gofastcore.ImagesNone})
 if err != nil {
-	return err
+	return err // nothing could be read
 }
-_, err = out.Write(append(buf, '\n'))
-```
-
-`Document.WriteJSON(w, opts)` writes the same bytes to an `io.Writer`, as `WriteMarkdown` and `WriteText` write theirs: passed on every 32 KiB, so that the JSON is never held whole beside the document. A program that has the document whole and writes it out uses it, as the commands of the series do; `AppendJSON` is for one that wants the JSON in memory. For the XML file of 3.4 million blocks under [How much text a file may become](#how-much-text-a-file-may-become), whose JSON is 1.35 GB, the command peaked at 8.1 GiB with the JSON made whole and peaks at 2.9 with `WriteJSON`. An error once something is passed on leaves the output cut short.
-
-The bytes are the same whatever toolchain builds the program: those of `encoding/json` in Go 1.27, which is built on `encoding/json/v2` (the `jsonv2` experiment, on by default there). The first implementation of `encoding/json`, which Go 1.25 and 1.26 build (and Go 1.27 with `GOEXPERIMENT=nojsonv2`), differs on two points, and there `AppendJSON` does not follow it: a byte that is not UTF-8 is written as U+FFFD itself, in UTF-8 (bytes `EF BF BD`), where the first implementation writes the six characters `\ufffd` (both read back as the same string); and nesting deeper than 10,000 objects and arrays (a chain of about 5,000 children) is refused, indented or not, where the first implementation refuses it only when it indents. Everything else is byte for byte what either writes, but for the order of keys below. Tests compare the writer with `encoding/json` on generated documents of every shape, under both implementations (under the first, after bringing its output to the Go 1.27 form), and check the two differences on their own.
-
-`AppendJSON` writes the keys of a part, a block and a span in the order of the schema, which is the order their fields were declared in up to v0.6.5: `kind`, `level`, `text`, `origin`, `display`, `continued`, `ordered`, `marker` and the rest of a block; `start`, `end`, `style`, `href`, `anchor`, `display` of a span; `kind`, `number`, `name`, `path`, `width`, `height`, `display`, `blocks`, `warnings` of a part. The fields of `Part`, `Block` and `Span` are now declared in the order that makes each as small as its fields allow, the fields of one or two bytes together: on a 64-bit system a `Block` is 248 bytes (256 in v0.6.6, before `Location.Chars` and `CharsLength` were 32 bits, and 264 in v0.6.5; a block allocated alone takes 256, not 288), a `Span` 56, not 64, and a `Part` 112, not 120. A `Block` stays at 248 bytes or less: from 256, the arrays of a `[]Block` grown by append take 10 to 20 percent more (an object of more than 512 bytes that holds pointers carries an 8-byte header inside its size class; `TestModelLayout`). `encoding/json` writes keys in the order of the fields, so `json.Marshal` of a document now gives the same keys with the same values as `AppendJSON`, with those of each part, block and span in another order. The commands of the series write with `WriteJSON` and `JSONWriter`, so their output is the same bytes as before. The tests compare the writer with `encoding/json`'s output for mirrors of the three types declared in the order of the schema, which `TestJSONMirror` holds to the same fields, tags and types.
-
-`AppendJSONString(dst, s, opts)` writes one string as `AppendJSON` writes the strings of the model, for a command that writes some values itself (a table a row at a time, say) and wants them in the same form as the rest whatever the toolchain.
-
-### Coordinates
-
-`Part.Width`/`Height` and `Loc.BBox` describe the part **as displayed**: origin top-left, y increasing downward. For PDF that is the CropBox after `/Rotate` and `UserUnit` are applied, in points. A box drawn at `BBox` on a rendered image of the page encloses the block.
-
-### Span offsets are bytes
-
-`Span.Start` and `Span.End` are **byte offsets into the UTF-8 text**, not character offsets. They always fall on character boundaries. Languages that index strings by code point must convert. In Python:
-
-```python
-text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
-```
-
-### Inline Markdown
-
-`Markdown()` writes what `Options.Spans` gave, and a command turns the option on for Markdown and HTML unless `-spans=false` is given. A table's cells have no spans: their links are written (`Table.Cells`), and nothing in them is bold.
-
-| In the document | In Markdown |
-|---|---|
-| `bold`, `italic`, both | `**…**`, `*…*`, `***…***` |
-| `strike` | `~~…~~` (GitHub Flavored Markdown) |
-| `code` | backticks, one more in a row than the text has |
-| `super`, `sub` | `<sup>…</sup>`, `<sub>…</sub>`: without them 10² would read 102 |
-| `underline` | nothing: Markdown has none |
-| a link | `[text](<address>)`, whole: formatting that crosses it is written in two pieces |
-
-- **Every mark is read back as it is meant.** CommonMark reads a mark as the beginning or end of emphasis by the characters beside it, and leaves many in the text as they are, above all in languages written without spaces: `これは**「重要」**です` shows its asterisks. Where a mark would not be read, the element is written: `<strong>`, `<em>`, `<del>`. White space at the ends of a passage is written outside its marks, and formatting ends and begins again at each line end. A heading that is bold throughout has no marks, as a heading is bold.
-- **A character of the text that would be read as markup within a line is escaped**, whether or not spans were asked for: `*`, `_`, `~` and backticks where two could make a pair (`2 * 3`, `snake_case` and `______` stay as they are), `<` where a tag may begin (`List\<String>`, which would not be shown), `&` before what reads as a character reference, `](` and a backslash before punctuation. One block is looked at at a time: a single `*` in it and one in the block that continues it, which Markdown runs together, can be read as a pair.
-- **No link is written to a script.** A link of text, of a cell or around a picture whose address is `javascript:`, `vbscript:` or `data:` is written as its text alone; the scheme is read as browsers read it, in any case and with the white space and control characters they ignore. Every other address is written, `file:` included. The JSON has each address as the source gives it.
-- **`RenderOptions.NoEmphasis`** (`-emphasis=false`) leaves out the formatting and these escapes, and keeps the links. What the text then holds is read as Markdown, a link typed in it (`[x](javascript:…)`) included. `-spans=false` leaves out the links of text too.
-
-### HTML
-
-`HTML()`, `WriteHTML` and, a part at a time, `NewHTMLRenderer` write a document as a page of HTML. It has what Markdown has with the same options, and besides that what Markdown cannot say:
-
-| In the document | In HTML |
-|---|---|
-| part | `<section>`, with `data-part` ("page 3"), `data-name` and `data-path` |
-| block that goes on in the next part | one element, in the section it began in; `<span data-part="page 4">` stands where the next part begins |
-| heading, paragraph, quote, code, break | `h1` to `h6` (a deeper level in `aria-level`), `p`, `blockquote`, `pre`, `hr` |
-| list item | `ul`, `ol` and `li`, nested by level; an `ol` where it shows the item's marker ("3.", "c.", "iv."), otherwise the marker is text |
-| table | `table`, with `thead` for the header rows, `colspan` and `rowspan`; what a covered cell holds follows in the cell that covers it |
-| footnote, note | `aside`; a note's type, author and date are `data-type`, `data-author`, `data-date` |
-| formula | `code` in its own notation (`data-notation`) |
-| image | `figure` and `img`; see below |
-| `Spans` | `strong`, `em`, `u`, `s`, `code`, `sup`, `sub`, `a` |
-| `Loc.Anchor`, `Span.Anchor` | `id`; links in the document lead to them, between the chapters of a book too |
-| declared not displayed | `data-display` |
-| embedded document | `article`, with IDs of its own |
-
-- **`LocMarkers`** puts the place of each block on its element: `data-page`, `data-bbox`, `data-range`, `data-offset` and the other fields of `loc`, with `-` for `_`, and those of a table's rows on the rows. A viewer can mark a cited passage on the page.
-- **Nothing of the source is passed on as markup.** All text is escaped. A link is written to an http, https, mailto or tel address, or one without a scheme; the text of any other stands without a link. The page forbids scripts and anything from another host (`Content-Security-Policy`).
-- **A picture is shown from its file** (`Image.Src`, `-images files`), or from the page itself where the document has its data (`-images data`). A picture on the web is a link to it: a page that loaded it would tell its host who reads the document. So is a saved picture of a type that browsers do not show (TIFF, JPEG 2000, WMF). Where nothing can be shown the figure has the class `no-picture` and the alternative text. The bytes of a picture come with the first block that shows it; the renderer keeps up to 64 MiB of them for later blocks, and writes up to 64 MiB again.
-- **`Fragment`** (`-fragment`) writes one `<article>` to put into another page. `HTMLStream` writes several documents into one page, which is what commands do that read several files to one output.
-
-### Images
-
-Every image is a block unless the caller asks for none (`ImagesNone`): where a picture stands is context, its alternative text is text its author wrote, and a caller may want to look at the picture itself (`ImagesData`). With `ImagesNone` the alternative text is still given, as a note where the image stood: `type` `attribute`, with the format's own name for it in `attribute`, as for any attribute note (PDF `Alt`, HTML `alt`, Word `descr`, OpenDocument `svg:desc` or `svg:title`, a MIME part's `Content-Description`). The note has the place of the `image` block it stands for and the `Display` reasons that block would have, so that what the file declares of the image (`hidden`) is declared of its text; an image with no alternative text, or one that is empty or white space alone, gives no note. `Image.ID` identifies the image resource, not the block. `Image.Href` is where the image links to when the image itself is a link (a picture inside a link, a picture with a link of its own): it is given whatever `Options.Spans` says: it belongs to the image, as `Image.ID` does, not to the spans over text. `Markdown()` writes it as a link around the image. Each area of an image map has a link of its own and is not this. Equal IDs mean equal bytes, and several blocks may share one ID (a logo on every page). With `ImagesData`, the bytes are guaranteed only on the first block with a given ID in document order; repeats may omit them.
-
-The data of an image is the picture as the document shows it, and in the colours of a screen. A file stores a picture one way and can show it turned or mirrored, as it often does a photograph taken with the camera on its side, or show a part of it. The data of a turned picture is that of the picture turned, in the nearest of eight positions: the right angles, and each mirrored. A picture drawn at another angle is given in the nearest of them, and one drawn halfway between two in the one whose rows still run along the page: at 45 degrees as it is stored, at 135 as `-r180`. Nothing says by how much it is off. The `ID` says the position after the name of the resource: `image5.jpeg-r90`, `-r180` and `-r270` are turned clockwise, `-m` is mirrored left to right, and `-m90`, `-m180` and `-m270` are mirrored and then turned clockwise. A program that takes the ID for the name of a member of the file takes the position after the name off first. Where the name itself ends as a position or a crop did in schema 0.5 before go-fast-core v0.12.0 (`-crop1-2-3-4`), the picture as it is stored has `-r0` after it (`a.png-r180-r0`), so that it is not taken for `a.png` turned. A picture shown in two positions is two images with two IDs, each of which has its data once, and equal IDs are equal data. `Width` and `Height` are those of the picture as it is shown, with `ImagesMeta` too.
-
-**A picture that the document crops is given whole, and `Image.Crop` says what the document cuts off**, with `ImagesMeta` too. go-fast does not cut it: the data holds all that the file holds, also what the page does not show, so that a program sees everything that is in its documents and decides itself what to do with a part that is hidden. Cropping a picture in a document hides nothing from anyone who has the file. Its `left`, `top`, `right` and `bottom` are what is cut off at each side, as parts of the width and the height of the picture as it is stored, from 0 to 1 and rounded to five decimals (OpenDocument states lengths, of which the parts are worked out); its `width` and `height` are the size of that picture in pixels. The document crops first and then turns, so the sides are those of the picture before it is turned: to cut it as the page shows it, cut first and then turn. A crop changes neither the ID nor the data, so a picture shown whole and cropped is one ID with one data.
-
-- A crop of less than half a pixel at each side is none, and nothing is said. Any other is stated, however small, also one that leaves nothing.
-- A side that is below zero, with which a document adds a border to a picture, cuts nothing and is not stated. A side past the whole picture is stated as 1.
-- The crop is a rectangle. A picture that the document shows in another shape (a circle, rounded corners) has the rectangle around that shape as its crop, and nothing says so.
-
-| A picture that is | Given as |
-|---|---|
-| shown as it is stored, of any format but a JPEG of four inks | the bytes of the file, not touched and not decoded. A JPEG or PNG keeps its EXIF data, and some programs turn it by the orientation stated there (below) |
-| turned or mirrored, a PNG | a PNG with the same pixels: gray of 1, 2 or 4 bits is written with 8, gray with transparency as colour, and colour with alpha of which nothing is transparent without it. What the file says of its colours (`gAMA`, `cHRM`, `sRGB`, `iCCP`) goes with them, but for gray that is written as colour, and for a profile of more than 4 MiB. What else it holds (the resolution, text) is not in it, and an animation is its first picture |
-| turned or mirrored, a JPEG | decoded and written again as a JPEG of quality 92, with its colour profile where that takes no more than 4 MiB. It is written by `picture.WriteJPEG`, whose bytes are the same on every processor and with every version of Go. One pixel in four keeps its own colour and each its own brightness (4:2:0), as in most JPEGs; one that was stored with all its colours (4:4:4) loses them. What else it holds (EXIF, XMP, the resolution) is not in it, so that no program turns it a second time |
-| a JPEG of four inks (CMYK, YCCK), also where it is not turned | an RGB JPEG, written as above but without its profile: few programs show the colours of inks, and some show them inverted. They are made by the inks of offset printing (FOGRA47L), with one formula in all the libraries (`picture.Inks`), and not by the profile in the file. Its `ID` is that of the picture as it is stored, or has the position after it. Without Adobe's marker, which says how the inks are stored, they are taken to be stored as Adobe's programs do, inverted |
-| turned or mirrored, of another format (GIF, TIFF, BMP, EMF, WMF, SVG) | the bytes of the file, with the ID and the size of the picture as it is stored, and the warning `image.as_stored` |
-| a drawing of Windows (WMF, EMF) that paints one bitmap and nothing else that is seen | the bitmap, as a PNG with the same pixels, whole and turned as the document shows the drawing. Its `ID` is that of the drawing with `-bitmap` after it, before the position (`image3.wmf-bitmap-r90`), its `MIME` `image/png`, and its size and `Crop` are those of the bitmap, with `ImagesMeta` too |
-
-**The orientation in the EXIF data of a JPEG or PNG** says how a photograph taken with the camera on its side is to be turned. Whether a document shows it so depends on the program that shows documents of its kind: web browsers turn the picture, while Word, PowerPoint and what shows a PDF do not. So it is a library that asks for it (`picture.Orientation`), and only one whose documents browsers show: for the others the picture as it is stored is the one that is shown. What follows from it is what follows from a turn that the document states: the position in the `ID`, the `Width` and `Height` as shown where those are pixels, and data that no longer says that it is to be turned. The other way round, a picture that a web page has shown as it is stored, against its EXIF data, is the file's with that orientation set to upright (`picture.Upright`), so that no program turns it. Browsers follow that for a picture of the page's own origin, of a `data:` address or of the archive a page was saved in (MHTML), and turn one from elsewhere all the same. In a JPEG the first EXIF segment counts, in a PNG the first `eXIf` chunk before its pixels whose checksum is right; browsers do not turn a WebP file. Each library says in its README whether it follows the orientation.
-
-A PNG or JPEG that is damaged, or that a limit leaves no room for, is given as it is stored too, with the same warning: with the ID and the size of that, where `ImagesMeta`, which does not look at the pixels, has those of what the document shows. So is one whose name in the file is longer than 256 bytes (2,048 for a picture of a web page, whose name is often an address). Its header says before it is decoded what that takes: no more than 268,435,456 pixels, 100 scans of a JPEG and 1 GiB of memory, and for all the pictures of a document and those embedded in it two rooms, which follow from `MaxDecodedBytes` and are counted apart from it, so that no text is lost to a picture:
-
-- **Making them**: 16 times the limit (`PictureWork`, `DecodeBudget.TakePicture`). A picture counts for 1,024 bytes, for the bytes of its file (8 times for a PNG) and for those of its pixels, a JPEG also for a quarter of its samples for every scan after the first, and each file once for 1,024 bytes and its own when its header is read, whatever that says; the formula stands at `picture.Floor`, and is the same in all the libraries.
-- **Their data**: the limit (`DecodeBudget.TakePictureData`), for what is handed on besides each picture as it is stored, whose bytes the library counted when it read them.
-
-**Drawings of Windows (WMF, EMF).** Office files hold many: the picture of an embedded object, a chart that was pasted, a photograph that a program wrapped in a drawing. A drawing itself is given as the file stores it, with the `MIME` `image/wmf` or `image/emf`, whichever of several names for the two the file states. Two things in it are read, by package `metafile`:
-
-- **The one picture** (the table above). It is the picture where the drawing paints one bitmap whole, in one of the eight positions, and beside it no more than a ground of one colour under it, a frame around it or thin lines at its edges. What the ground has around the bitmap is left out, however large it is. A bitmap cut into strips of one scale is put together, and one that is drawn as colours and a mask is given as it looks on white paper. What is painted under clipping that takes more than 1.5 % of a side away, or with another operation, makes it a drawing. So does a bitmap that needs the colours of a device, whose pixels are not all there, or that lies beside the box of the drawing, and so does text, also such as cannot be read. What of the bitmap lies past the frame of the drawing is cut off it, but not a single row or column: programs often state a frame that is one short.
-- **The text it draws**, as a note of type `picture_text`, with `ImagesMeta` and `ImagesNone` too. The lines are in the order they are drawn, which keeps the lines of a label together. Runs that go on in one line are joined, at any angle, with a space where the records leave room for one: from 0.18 of the height of the letters, or where they do not say how wide the letters are, from a quarter beyond what an estimate can be off, but between two numbers from 0.18 there too. Text whose outlines go into a path is there as well. What is drawn twice at one place is there once. A label that is drawn in two lines is two lines, also where it was broken inside a word. The note is left out where the drawing stands for an embedded document that is read: `Options.ReadsChild`. The label of an icon is kept: the embedded document does not have it. A drawing is an icon where it has the comment `IconOnly` that OLE writes into one and its text after the icon (`metafile.Info.Icon`), or where the file that embeds the document says that it is shown as an icon.
-
-For a web page, `metafile.SVG` writes the whole drawing as SVG: its lines, areas, texts, clipping and bitmaps, in the order they are painted. Browsers show neither WMF nor EMF. With `-format html`, `-images files` saves both: the page shows the SVG, and the picture leads to the file as it is stored (`imagefile.Options.Drawings`). With `-images data` the SVG is in the page (`imagefile.Drawings`). The SVG names its fonts and does not hold them, so text can look different where a font is missing; it has no script and no address, and at most 64 KiB and 16 times the bytes of its metafile. `SVG` says whether something is missing or painted otherwise, such as a pattern made of a bitmap.
-
-What is drawn with records of EMF+ alone is not read, nor what follows damage in the records, nor text given as numbers of glyphs, which only the font can turn into characters, or whose string is not in its record: the drawing is there as it is stored, and `input.unread_content` counts it (`metafile.Remarks`).
-
-Of one drawing 1 MiB of text is given, and `limit.exceeded` says what is left out after it; the longest text in 1,416 drawings from Office files has 4,057 bytes. The notes count against `Limits.MaxTextBytes` as every block does: `Texts.Part` takes them from the budget when the parts are put in order, and only those that stay. Where the budget is spent it leaves out the notes that follow and puts `limit.exceeded` on the part. How much is left then depends on how far the parts are read ahead, so a library that meets this reads the parts again in order, as it does when the text of a part meets the limit: the cut is at the same place whatever the number of workers.
-
-Pictures are made several at a time, also those of parts that follow one another, on the workers that read the parts (`Options.Workers`), with up to 256 MiB for all that are made at once; what is given does not depend on how many that are. One of 12 million pixels takes about a sixth of a second of one worker as a JPEG, and longer where it is of four inks.
-
-Past either room a picture is given as it is stored, `limit.exceeded` says how many are, and each stored picture is still given once: none is lost for being shown otherwise than it is stored. When the context ends, making a picture ends within milliseconds, but for the last step of a progressive JPEG and the writing of a large JPEG of one colour, which Go's decoder and encoder do not let end: up to 0.3 seconds was measured, for one of 64 million pixels.
-
-Each library says in its README which of its formats this holds for. Nothing else that a document does to a picture is done to its data: its transparency, its outline and, but for those of four inks, its colours are as they are stored.
-
-`Image.Address()` is where a picture can be opened: `Image.Src`, or the ID where that is an `http` or `https` address. `Src` is the address it has from the document written: the file it was saved to, a file beside the page that names it, or an address of the web the source gives in another form than the ID. An ID that is a relative address, as a web page's, is left out of Markdown without one: it leads nowhere from another folder. No library opens or fetches a picture outside its file. `Markdown()` writes `![alt](address)` for a picture that has one. For the others such a link would lead nowhere: the comment `<!-- image -->` says that a picture stands there, with its alternative text on the next line, and several in a row with no text are one `<!-- 3 images -->`. Where a picture with no address stands in a link (`Image.Href`), the line after the comment is that link, `[its alternative text](link)`, or `[image](link)` for one with no text.
-
-Package `imagefile` saves pictures to files, for every command (Commands, below) and for a program that writes documents itself:
-
-```go
-folder, err := imagefile.New("out/images")
-link, err := folder.Link("out") // what stands before a name in a document written to out: "images/"
-err = folder.Document(imagefile.Options{Link: link}).Save(doc) // Src in place of Data, children included
-```
-
-- **A file is named after the picture's bytes** (32 hexadecimal digits of their SHA-256) and what its first bytes say it is (`.png`, `.jpg`, ..., `.bin` for what is none of a fixed list). One picture is one file however many documents hold it, a second run adds nothing, and nothing a document says has a part in the name. The bytes are those `ImagesData` gives, whatever the kind of picture, so the file holds the picture as the document shows it.
-- **Nothing in the folder is replaced or removed.** A picture is written to a temporary file (`.gofast-….tmp`) that takes its name once it is whole, and only if nothing has that name; where another file has it, the picture's ends in `-2`. Several runs may save to one folder at once. A run that is killed can leave its temporary file, and pictures no document links to, as can a document that fails after some of its pictures were saved; never a link to a picture that is not there, if each document is written after its pictures are saved.
-- **In the HTML body of a message, a picture attached to it (`cid:`) has the address of the attached file**, where the document has a block for the attached one.
-- **`imagefile.Beside` looks for the pictures beside a web page**, a Markdown file or a notebook read from a file: one named by a relative address that is there gets the way to it from the document written as `Src`. It is looked for and not opened, and only below the page's own folder: an address with `..` out of it, or from the root of a site, gets none. Commands call it for Markdown and HTML; JSON has the address as the page writes it.
-- An SVG picture is saved as it is. A script in it does not run where a page shows it as a picture; it can where somebody opens the file itself.
-
-**Scanned pages that hold their text.** A scanner or a later program often puts the text it recognised on the page under the picture of the paper, where nobody sees it and a search finds it. That text can be wrong or incomplete, and the picture is the original, so the output has both: the text as that of any other page, declared `no_ink` where the file draws it so, and the picture. Two facts tell such a page from others:
-
-- The part has the warning `part.image_text`, whose message says how much of the page pictures cover and how many of its characters have no ink or lie under a picture.
-- Each picture with such text under it has the number of characters in `Attrs["text_under"]` (`AttrTextUnder`). A large picture with no number, or a low one, is one whose content is not in the text.
-
-Neither says whether the text is right. With `ImagesData` a caller who wants the text alone can have the pictures of such pages held back, by a setting of the library that reads the format (`SkipScanImages`, flag `-skip-scan-images`, off by default). A picture held back is still listed, with its place and size, and has `Attrs["no_data"]` (`AttrNoData`): the code of the warning the setting goes by, `part.image_text`. What is in the picture alone, such as a figure, an equation or a signature, is then not in the output. Where the same picture (one `ID`) is also on a page that is not held back, the first block there has the data.
-
-**A scanned page stored in layers.** Some scanners store a page as a picture of the paper and, over it, its letters as pictures of ink seen through masks; none of them alone is the page. A library that puts them together gives one picture, whose `Attrs["layers"]` (`AttrLayers`) says how many images it was made of and whose ID is theirs joined by `+`.
-
-## Warnings
-
-A warning is a fact about what happened. It never recommends an action.
-
-```json
-{"code": "part.image_only", "severity": "warning", "message": "1 image, no text operators"}
-```
-
-Warnings local to a part are in `Part.Warnings`; those about the whole file are in `Document.Warnings`. `doc.AllWarnings()` iterates both, and `part.Has(code)` tests one part.
-
-**A shared code is raised once** per part, or once per document for what belongs to the document as a whole, with a count; a warning that could be raised many times (once per code page, per charset label, per chapter, per kind of reference) is one warning whose message counts them, and where it counts several kinds, it names each in that one message (`UnreadContentMessage`, `ExternalReferenceMessage`, `ActiveContentMessage`, `numbering.UnknownFormats.Message`). `limit.exceeded` is the exception: one for each bound reached, since each cuts something different. As a bound for the rest, `Part.Warn` and `Document.Warn` keep at most `MaxWarnings` (1000) warnings on a part or a document; past it they count the rest in one last `warnings.omitted` warning, whose severity is the highest of those it counts.
-
-| Severity | Meaning |
-|---|---|
-| `info` | Something notable happened; the output is complete. Content left out of the output (not read, dropped, cut) is never `info` |
-| `warning` | The output is present but incomplete or degraded, or it is one of more than one way the input can be read |
-| `error` | Content is missing or untrustworthy |
-
-**Active content is `info`.** `input.active_content` says that the input holds something meant to be run. What it holds is read as text: the code of a macro or a script into the stored part, or onto its page where it belongs to one (`Attrs["stored"]` `macro`), the instruction of a field into the field's note (`field_code`). Only running it is withheld, and running is not content of the file, so nothing is left out of the output. Code a library does not read as text (a compiled or encrypted macro, a binary OLE action, anything whose text is not given) is left out, and is counted in `input.unread_content` as well, at `warning`: the two are separate facts, each raised with its own code.
-
-Shared codes (constants `Warn*`):
-
-| Code | What happened |
-|---|---|
-| `part.failed` | The part could not be parsed; its blocks are missing or incomplete |
-| `part.no_text` | The part was parsed and contains no text and no images. Info: nothing is missing from the output, the part has none. A sheet's tables of cells that show nothing, which `Options.Cells` gives, are not text: a sheet of such cells alone has the warning with the option and without |
-| `part.image_only` | The part was parsed and contains no text, but does contain image content. An image's alternative text is the image's, not text of the part, and so is the text drawn in it (`picture_text`): a part of pictures alone has the warning whether they have alternative text or not, and so whatever `Options.Images` is set to, with `ImagesNone` too, where the alternative text stands as notes |
-| `part.image_text` | Pictures cover at least half of the page, and at least half of its characters have no ink or lie under a picture painted after them: what a scanned page that holds its text looks like. The message gives the share of the page and the number of characters, and says nothing of whether the text is right. Reported whatever `Options.Images` is set to. Info: the text and the pictures are in the output (Images, "Scanned pages that hold their text") |
-| `text.tracked_changes` | The part has tracked changes. Its text is given as if all were accepted; each deletion is kept as a `note` block of type `deletion` |
-| `structure.heading_level_clamped` | The part has headings deeper than six levels; each has level 6 and its real level in `Attrs["level"]` |
-| `text.unmapped_glyphs` | Some text has no Unicode mapping in the source and appears as U+FFFD or is absent |
-| `text.control_characters_removed` | Control characters with no meaning as text were removed, as the text conventions require: the C0 controls (NUL, ESC and the like) and U+007F, not tabs, line ends or what the format reads as white space or a break, and not the code points from U+0080 to U+009F, which are not removed (next row). The message says how many. Every library words it with `ControlCharactersRemovedMessage(n, where)`: "3 control characters with no meaning as text were removed from the text". Info |
-| `text.c1_read_as_windows_1252` | The text held code points from U+0080 to U+009F: each was read as the windows-1252 character of its value (U+0080 as the euro sign), and each of the five with none was replaced by U+FFFD, as the text conventions say; none was removed. The message gives both numbers. Every library words it with `C1ReadAsWindows1252Message(mapped, replaced, where)`: "12 characters in the range U+0080 to U+009F in the text were read as the windows-1252 characters they stand for (U+0080, for example, as the euro sign); 2 more with no windows-1252 character were replaced by U+FFFD", each half only when its number is not zero. Warning: the text is one of two ways the input can be read |
-| `text.numbering_format_unknown` | Numbers of labels (of list items, headings, notes) are in a numbering format the library does not know, and were written in decimal: the third item of a list numbered in Hebrew letters has the label "3." and not the third letter. No number is missing and each has its value; how it is written is not how the document shows it. Only the numbers of labels given are counted. `numbering.Known(format)` says whether a format is known, `numbering.UnknownFormats` counts (`Counter.Unknown` for the labels `Counter.Next` writes), and every library words the message with its `Message()`: "12 label numbers in the numbering format \"hebrew1\" were written in decimal, as the format is not known", or, with several formats, "15 label numbers with a numbering format not known were written in decimal: 12 in \"hebrew1\", 2 in \"thaiLetters\", 1 in any other format": each format named as the file names it, in the order of first use, at most 8 of them, the numbers of any further format together. Warning: the label is present but not as written |
-| `text.encoding_detected` | The input declares no character encoding and is not UTF-8; it was read in the encoding its bytes were recognised as, which the message names. An extractor uses one only where it is certain, and otherwise refuses the input. Warning |
-| `image.unsupported_encoding` | Image data was requested and an image uses an encoding the extractor cannot deliver; its block has no data |
-| `image.as_stored` | Image data was requested and the data of an image is not the picture as the document shows it: it is turned or mirrored there, or is a JPEG of printing inks (CMYK) or a drawing that holds nothing but a bitmap, and the extractor gives it as the file stores it. The message, worded by `picture.AsStored`, says how many images of the part and why the first. Warning: the image is there, in another position or in colours few programs show. Where a limit left it so, `limit.exceeded` says that too |
-| `input.repaired` | The input was structurally damaged and was read by a recovery path. XML that breaks a rule of XML the scanner reads past, keeping what is written, is reported with it at severity `warning`, once per document (or once per part, for XML read for that part alone), with `Malformed.Message()` as the message, the same in every library (XML scanner, "What breaks the rules of XML is reported"); so is a document type declaration with an internal subset passed over unread, with `xmlscan.InternalSubsetMessage(n)` (XML scanner, "A document type declaration that declares anything") |
-| `input.unread_content` | The input holds content of a kind the extractor does not read (an equation, a sound clip, a plug-in, code it does not read as text: see "Active content is `info`"); the message names each kind with how many there are. Every library words the message with `UnreadContentMessage(items)`: "2 text boxes drawn on a chart, 1 equation", the most numerous first, a kind named in the singular or the plural as its number asks. Warning |
-| `input.stream_damaged` | A stream or member of the file other than its main content (styles, properties, a manifest, a VBA project) could not be read to its end; what was read is used, and the message names it. Warning |
-| `input.decrypted` | The input was encrypted and was decrypted (`Metadata.Encrypted` is set); the message names the scheme and which password or certificate opened it. Info |
-| `input.trailing_data` | Data follows the logical end of the file; its text is in the stored part with `Attrs["stored"]` `after_end`. The message says how many bytes follow the end |
-| `input.active_content` | The input contains something meant to be run, or an instruction to run something: macros, scripts, an action that starts a program or opens a file. It is never run. Info: its code or script text is read as text into the stored part (or, for a field, into its note), and only running it is withheld (see above). Code that is not read as text is also counted in `input.unread_content`, at warning. Every library words the message with `ActiveContentMessage(items)`: each kind with its number, whether it was read into the stored part, and "none of it is run" |
-| `input.external_reference` | The input refers to a file or address outside itself other than by an ordinary hyperlink: a remote template, a linked picture, an action that sends or loads data. Nothing is fetched or sent. The number the message gives is of the places that refer outside: each picture, object, field or action that does, and each reference of the file as a whole (a template, a data source) once; the same address used in two places counts twice, and a field together with the linked picture or object it shows is one place. Every library words the message with `ExternalReferenceMessage(n, detail)` |
-| `input.ambiguous` | The input can be read as two different documents depending on the program, such as an archive that names a member twice in two ways |
-| `table.region_split` | A sparse area of a sheet was written as tables of one row each instead of one mostly empty table; the message gives the count. Info |
-| `table.formula_no_value` | Cells hold formulas with no stored result, so they are empty; formulas are not evaluated. Info |
-| `limit.exceeded` | A limit was reached during extraction, one of `Options.Limits` or a fixed bound of the extractor; the output is cut or left out there, and the message says what. Every library words the text and decode budgets with `TextLimitMessage(what)` and `DecodeLimitMessage(what)` ("the limit on text (Limits.MaxTextBytes) was reached; the sheet is cut off there"), and the XML scanner's cuts with `Stats.CutMessage()` |
-| `warnings.omitted` | More than `MaxWarnings` warnings were raised on the part or document; the rest are counted here, and the message begins with their number. Added by `Warn` at the end of the list; warnings an extractor appends to the list directly can follow it |
-| `child.not_extracted` | An embedded document is listed but was not extracted |
-| `child.unsupported` | No extractor handles the embedded document's format, or it uses an unimplemented feature |
-| `child.encrypted` | The embedded document is encrypted and was not opened (no password, the wrong one, or no key for the certificate it is encrypted for) |
-| `child.failed` | Extraction of an embedded document failed for any other reason |
-
-An extractor may add codes of its own under a format prefix, such as `pdf.font_missing`, for events only its format has. **An event a shared code describes is always raised with that code, at the severity given here, and never with a code of the extractor's own**: a caller handles "control characters were removed" with one code, whatever the format. Where a library removes control characters, reads a code point from U+0080 to U+009F as its windows-1252 character, decrypts, or recognises an encoding, it says so with the shared code, not silently.
-
-This is how a caller handles scanned pages without go-fast knowing anything about OCR:
-
-```go
-for i := range doc.Parts {
-    p := &doc.Parts[i]
-    if p.Has(gofastcore.WarnPartImageOnly) {
-        sendToMyOCR(path, p.Number) // the caller's decision, not ours
-    }
-}
-```
-
-A scanned page that already holds its text has `part.image_text` instead, and the number of characters under each picture in `Attrs["text_under"]`: a caller who trusts that text has nothing to do, one who does not sends the page as well.
-
-## What the file declares
-
-The libraries report what a file declares about its content; they do not judge whether text is visible or harmful, and the absence of a reason says nothing about either. Threat detection is outside these libraries.
-
-Everything a file contains is extracted, including content the file says is not to be shown. Where the file declares that, the block, span, table region or part carries the reason in `Display`:
-
-| Reason | The file declares |
-|---|---|
-| `hidden` | The content is switched off: hidden formatting or the hidden attribute; a hidden sheet, row, column, slide, shape, layer or annotation; what a master puts on a slide that the slide switches off; `display:none` |
-| `no_ink` | The text is drawn with no paint: no fill, full transparency, PDF text render mode 3 or 7 |
-
-**What counts as declared.** A reason is set only where the file states it, in one switch or one value of the content or of something containing it. Following the file's own inheritance (a style, an ancestor element) to find that switch counts. If deciding needs **two values compared** or **a threshold**, it is not a declaration and is not reported: colour against background (white on white included), a size against a minimum, a box against the page or against another box, the coverage of an image, an evaluated condition. Each library's README lists, one line each, the declarations it reports for its format.
-
-**Characters are kept.** Zero-width characters, Unicode tag characters, bidirectional controls and variation selectors stay in the text as the file has them, subject only to the [text conventions](#text-conventions). No reason or warning is set for them.
-
-**Scanned PDFs.** The searchable text layer of a scanned page is drawn with no ink, so it carries `no_ink`. Excluding `no_ink` leaves that text out.
-
-### Where the reason is
-
-- **`Block.Display`** lists every reason declared anywhere in the block, so `b.Display != 0` is the only test needed.
-- **Part of a block.** When a reason applies to only a passage, a `Span` with `Display` set marks the range; for a table, a `DisplayCells` region marks the cells. A reason that appears on a span or region applies only there; one that appears on none applies to the whole block, and so does one on a span that covers the whole text or a region that covers the whole table. `b.DisplayWhole()` and `b.DisplayedText(exclude)` do this arithmetic: `DisplayedText` takes the ranges out, which gives the text the file shows, as the span covers the white space the passage takes with it (see the text conventions); `b.SetDisplayWhole(reasons)` declares reasons for the whole block, taking them off its spans and regions.
-- **`Part.Display`** marks a whole hidden sheet or slide; its blocks carry the same reasons (`Part.Finish`), for the whole block: where a span or region of a block also carries the part's reason (a hidden column of a hidden sheet, a hidden passage of a hidden slide), `Finish` keeps it, as the file declares it, and adds a span over the whole text or a region over the whole table with that reason, so that `DisplayWhole` and `DisplayedText` give the part's reason for the whole block.
-- There is no warning for content that carries a reason. Warnings are for facts about the extraction: damage, limits, unsupported features, encryption, trailing data.
-
-```json
-{"kind": "paragraph", "display": "hidden",
- "text": "Shown one. Hidden sentence. Shown two.",
- "spans": [{"start": 11, "end": 28, "display": "hidden"}]}
-```
-
-A reason added by a newer extractor decodes as `unknown` and is kept.
-
-### Using it
-
-`Markdown()` and `Text()` include everything by default. To leave declared content out of rendered output:
-
-```go
-// Everything with a declared reason:
-doc.WriteText(w, &gofastcore.RenderOptions{ExcludeDisplay: gofastcore.DisplayAny})
-
-// Hidden content only, keeping the no-ink text layer of scanned pages:
-doc.WriteText(w, &gofastcore.RenderOptions{ExcludeDisplay: gofastcore.DisplayHidden})
-```
-
-Exclusion cuts exactly the ranges that carry the reason.
-
-### For extractor authors
-
-1. Set a reason only where your format declares it (the rule above), on the block, span, table region or part. List those declarations in your README, and say plainly that colour, size, position and overlap are not judged.
-2. Never merge declared content into another block without marking the range.
-3. Call `part.Finish()` once per finished part, including a failed or blank one. It copies `Part.Display` to the blocks, for the whole of each block (a span or region with the same reason is kept, and one over the whole block added), and makes an empty blocks list non-nil. `Validate` fails if it was skipped.
-4. Don't remove or flag invisible characters, and never describe output as safe, suspicious or malicious.
-5. **Paragraphs made into one block** (a note, a comment, a footnote, a header or footer, a table cell, a title of several paragraphs) are joined by `blocktext.Lines`, one line each, and a table among them by `Lines.AddTable`. A line hidden whole goes with the line break that sets it apart, and a table's hidden rows and columns with theirs, so that taking the spans out leaves no empty line.
-6. **A table in a header or footer** is one block, written as lines (rule 5): rows on lines, cells separated by tabs. Its cells are text, as in every table: a cell with hidden text is hidden whole (a `Table.Display` region), and its formatting and links are not kept.
-7. **A note is hidden only when the hidden switch covers the note's own content.**
-   - A footnote or endnote whose reference mark alone is hidden is not hidden. In Word its text is in another part, with formatting of its own, about which the file declares nothing.
-   - In OpenDocument, `text:note-body` stands inside the hidden span, so the switch covers it and the note is hidden.
-   - A comment on hidden text is not hidden.
-   - Pictures and text boxes in a hidden run are hidden: the run holds them.
-8. **The text of a block made of paragraphs (rule 5) is those paragraphs and their tables, and nothing else.**
-   - What else stands among them follows the block as blocks of their own, as it would follow a paragraph: text a tracked change removed, field codes, comments, notes inside a note, and pictures.
-   - A footnote reading "Note kept, page 7." with a word a tracked change removed and a `PAGE` field gives a footnote block `Note kept, page 7.`, followed by the removed word and the field code as notes. It does not give `Note kept, page 7.\ngone\nPAGE`.
-   - For a table cell, they follow the table. This reaches what the file writes inside the cell. A drawing a sheet anchors at a cell (a shape, a picture, a chart drawn over the sheet) is not in the cell, and stays at the cell it is anchored to.
-9. **A note follows the block it stands in.**
-   - A footnote, an endnote or a comment that stands in a block's text, by a reference to it or written there, is a block of its own after that block. It does not cut the block in two, and it does not wait for the end of the document or of the page.
-   - Several notes in one block follow it in the order in which they stand in it.
-   - A note in a label (a list label, a heading's number) follows the block the label marks. A note in a table cell follows the table (rule 8).
-   - A note the file attaches to an object rather than to text follows that object's blocks. A comment on a shape follows the shape's text; a comment on a sheet's cell stands at that cell (after the table, for a table's cell: rule 8). One whose shape gives no block, or one attached only to a point of the page or to the page as a whole, follows the page's own content.
-   - A note found by its place on the page rather than by a reference, as in a PDF, stays where it is printed.
-10. **A picture comes before the text that goes with it in one object.** Where one frame or shape holds both a picture and text (a picture with a text box in the same frame, text written on a picture, a shape filled with a picture that has text of its own), its `image` block comes first and the text follows, as the frame's content reads in order. With `ImagesNone` there is no image block (its alternative text is a note at its place), and the text stands where it would have followed it.
-
-## Extractor interface
-
-```go
-type Extractor interface {
-    Formats() []string
-    Extract(ctx context.Context, r io.ReaderAt, size int64, opts *Options) (*Document, error)
-}
-```
-
-`Options` (zero value: text, structure and a block for every image, whole input, all CPUs):
-
-| Field | Purpose |
-|---|---|
-| `Workers` | Goroutines inside one document; 0 means all CPUs |
-| `Images` | `ImagesMeta`, the default: a block for every image, with its place, size and alternative text. `ImagesData`: the bytes too, of the picture as the document shows it (Images, above). `ImagesNone`: no image blocks; an image's alternative text, text its author wrote, is kept as a note where the image stood (`type` `attribute`, `attribute` the format's own name for it, with the `Display` reasons the image block would have) |
-| `Spans` | Ask for inline formatting and links |
-| `Password` | Tried on encrypted input, and passed down to embedded documents. An extractor that decrypts the input sets `Metadata.Encrypted` (see below) |
-| `Keys` | Private keys (`crypto.Decrypter`) tried on input encrypted for a certificate: the one whose public half matches a recipient the file names. Passed down like `Password` |
-| `Cells` | Ask for the formulas, types and stored values of table cells in `Table.Cells` |
-| `Rounded` | The numbers of a spreadsheet's cells, and of a chart's values, as the document shows them, rounded by their number formats: `841` for a cell of 840.582 with the format `0`. Without it, the default, a number is in its format (percent sign, currency, thousands, scaling) with every digit it is stored with, up to the fifteen a spreadsheet keeps: `840.582`. With it, the digits not shown are in the output only with `Cells`. Passed down to embedded documents |
-| `UnusedMasters` | Ask for the masters, layouts and master pages of a presentation that no slide or page uses, in the stored part as stored kind `master`; go-fast-ooxml, go-fast-msbin and go-fast-odf all read them only when asked, so a .pptx, .ppt and .odp of one presentation give the same. Passed down to embedded documents |
-| `Parts` | `PartRange{First, Last}`, inclusive part numbers; zero value means all; a range that selects nothing is `ErrNoPartsSelected` |
-| `Limits` | `MaxInputBytes`, `MaxDecodedBytes`, `MaxTextBytes`, `MaxParts`, `MaxDepth`. Zero means the default, which for `MaxTextBytes` grows with the size of the input (below); negative means no limit |
-| `Child` | Function that extracts embedded documents; see below |
-| `ChildReads` | Function that says whether `Child` reads a file, without reading it through. A program that sets a `Child` of its own sets this too, or has the text drawn in the picture of an embedded document beside what it reads of the document; see below |
-| `Name` | Recorded as `Source.Name` |
-
-### Encrypted input
-
-An extractor that decrypts its input sets `Metadata.Encrypted`. The field states what the input was, not who supplied the password: it is set also when the file opens with a password its format defines for files meant to open without one (a PDF with an empty user password, an Excel workbook encrypted with `VelvetSweatshop`). The document also carries `input.decrypted` (info), whose message names the scheme and the password or certificate used; the field is what a caller tests. Input that is not decrypted is an error (`ErrPasswordRequired`, `ErrWrongPassword`, `ErrKeyRequired`), or `child.encrypted` for an embedded document.
-
-### Errors
-
-Extractors wrap these, so test with `errors.Is`: `ErrPasswordRequired`, `ErrWrongPassword`, `ErrKeyRequired`, `ErrUnsupported`, `ErrMalformed`, `ErrLimitExceeded`, `ErrNoPartsSelected`.
-
-`ErrLimitExceeded` means a limit stopped the extraction before there was anything to return. That is always so for `MaxInputBytes`, and it is so for any other limit reached before the input could even be identified (a decompression bomb in the part that says what the file is). A limit reached once there is a document truncates it and adds a `limit.exceeded` warning with severity `error`; an error is never returned together with a document. `MaxParts` returns the first `MaxParts` parts of the requested range, also where the part count is known up front.
-
-### How much text a file may become
-
-A file can be small and say a great deal: one long string that every cell of a sheet refers to, a form drawn on every page of a PDF. What is repeated is stored once, so `MaxDecodedBytes` does not see it, and the document that results writes the text out as often as it occurs. A workbook of 110 KB can become 2 GiB of text this way.
-
-`Limits.MaxTextBytes` bounds it: the text of blocks and the cells of tables, counted as often as they occur, in a document and the documents embedded in it together. A part that reaches it is cut off there with `limit.exceeded`.
-
-The default grows with the size of the input: **256 MiB and 8 times the bytes of the file** (`Limits.TextLimit(size)`), so 264 MiB for a file of 1 MiB and 1,056 MiB for one of 100. The limit is there for a small file that stands for far more than it is; a large file that holds a great deal of text is not one. A limit of 256 MiB for every size cut five of 44 large files (up to 423 MB, most of them public): of a workbook of 78 MiB, which needs 743 MiB, 30% of the text was given, and of an XML file of 154 MiB, which needs 783, 39%. Those five need at most 6.2 times their size beyond the 256 MiB, so the default reads them whole. With `Options.Cells` the workbook needs 1,001 MiB (9.5 times its size beyond the 256) and is still cut, at 881: a caller who asks for that much more raises the limit. A value the caller gives is used exactly as given, whatever the file's size; a negative one is no limit. A size that is not known gives 256 MiB.
-
-What a hostile file may cost grows with its size too. By the rule of `limittest` a document may hold 16 times the limit in memory: a file of 1 MB, whose limit is 276 MB, up to about 4.4 GB, and a file of 100 MB, whose limit is 1,068 MB, up to about 17 GB. A file that is what it seems costs less, and still a great deal: go-fast-xml's command for the XML file above, 3.4 million blocks, peaks at 2.9 GiB in memory (resident, 4 processors), writing its JSON with `WriteJSON`. **A service that reads files from strangers sets `MaxTextBytes` itself**, to what it can afford for one file, and `MaxInputBytes`.
-
-An embedded document has a default by its own size, and never more than the document it is embedded in has left: the limit of the outermost document holds for it and everything embedded in it together, and what an embedded document took, its parent has no more. So a small attachment of a large message is held to the limit of a small file, and cannot use up what the message has for the rest.
-
-Every block takes `BlockCost` (128) bytes from the budget beyond its text, every row of a table `RowCost` (48), every cell of a table `CellCost` (16) beyond its text, empty cells and rows with no cell included, and every cell's detail (`Table.Cells`) `DetailCost` (24) beyond its strings: a file decides how many blocks, rows, cells and details there are as freely as it decides how long a string is. So a table costs `BlockCost`, `RowCost` for each row, `CellCost` for each cell, `DetailCost` for each cell that has a detail, and its text and the strings of its details: a table of 1,000 rows of 5 cells of 10 bytes takes 128 + 1,000 × (48 + 5 × 26) = 178,128 bytes, and 120,000 more if every cell has a detail with no string. A PDF page that draws one image 100,000 times needs six bytes of content for each; the 300,000 image blocks of 1.8 MB of content held 189 MB. `BlockCost` is about what a block takes written down with no text; `CellCost` is what a cell takes in memory. Under a limit of 256 MiB, the default for a small file, a document has at most two million blocks.
-
-`RowCost` is for what a row takes in memory besides its cells: on a 64-bit system (less on a 32-bit one), 24 bytes for the row and, where the table records each row's location (`Table.RowLocs`), 144 for that. A row of one empty cell holds 184 bytes at rest and, while the table grows (what holds the rows is copied to something larger, and the old is collected late), 350 to 590. With `CellCost` alone such a row took 16 bytes, so a limit of 4 MiB kept 262,136 of them and the document model alone held 118 to 147 MiB (go-fast-rtf, reading such a file: 121 MiB), past the 96 MiB that the rule of `limittest` allows (below); a row with no cell took nothing at all. With `RowCost` the row takes 64 bytes, the limit keeps 65,534 of them, and the model holds at most 31 MiB; under 16 MiB, 262,142 rows and 147 MiB at most, of 288 allowed. The worst case is a row with no cell (48 bytes taken, 168 held at rest): at most 12 bytes held for each byte taken, of the 16 the rule allows, 179 MiB of the 288 under a limit of 16 MiB.
-
-`DetailCost` is for what a cell's detail takes in memory besides its strings: 72 bytes on a 64-bit system, and more while the table grows. A detail may have no string: a cell that stores a number has its type and nothing else, in a sheet read with `Options.Cells`. With its strings alone taken, the document model was measured (5 runs for each case, both limits, rows of 1, 2, 8 and 64 cells that each have a detail, with and without row locations) to hold up to 17.6 bytes for each byte taken, past the 16 the rule of `limittest` allows, and up to 94% of what it allows under a limit of 16 MiB (272 MiB of 288), in rows of 8 cells that also have a display entry and a merge; rows of 64 cells with details alone, 16.8 bytes and 93%. With `DetailCost`, a third of the 72, near the share `RowCost` is of the 168 a row holds with its location (48, two sevenths), the same cases hold at most 9.2 bytes for each byte taken and 48% of what is allowed. A detail with strings was never the problem (8 bytes each of link, formula and value: at most 7.3 bytes held for each taken, without `DetailCost`). What a table records of the display of cells (`Table.Display`, 40 bytes an entry on a 64-bit system) and of merged cells (`Table.Merges`, 32) takes nothing: with one display entry for every cell and a merge for every other, and no detail, the model held at most 10.1 bytes for each byte taken (54% of what is allowed), and with details and `DetailCost` at most 9.2.
-
-`RowCost` and `DetailCost` are newer than the other two. A library takes each from the release whose changelog says so; before that release its rows take nothing beyond their cells, and its details nothing beyond their strings. A detail's cost changes only what a caller reads with details (`Options.Cells`, or the links of cells with `Options.Spans`), and then only a document that reaches `MaxTextBytes`: a cell of a number of 10 bytes with its type takes 50 bytes where it took 26. Only a document that reaches `MaxTextBytes` in a table or after one is cut earlier for it: at rows of 5 cells of 10 bytes, a table takes 178 bytes a row where it took 130, so what is left of the limit holds 27% fewer such rows (a limit of 256 MiB spent on such rows alone: 1,508,063 rows where it held 2,064,887).
-
-Text outside blocks counts in the same way wherever the file decides both how long it is and how often it occurs: the titles of the outline, a part name that is put together for every part (a PDF page label with its prefix), list markers, link targets, the details of table cells. An extractor may instead hold such a string to the length of a name and leave it uncounted: the number of blocks and parts, which the other limits bound, then bounds it. Metadata occurs once and is not counted.
-
-The outline is counted before the first part, and a part's name with the part, so that where a document is cut does not depend on the number of workers. When the budget is spent in the outline, the entries read so far are kept and the document carries `limit.exceeded`.
-
-An extractor counts with a `TextBudget`:
-
-```go
-ctx, budget := gofastcore.WithTextBudgetFor(ctx, opts.Limits, size) // size: as given to Extract
-defer budget.Close()
-...
-if !budget.Take(gofastcore.BlockCost + len(text)) {
-    // keep what there is, warn limit.exceeded on the part, stop reading
-}
-...
-// a row of a table, as it is read; the table has taken BlockCost
-if !budget.Take(gofastcore.RowCost + len(row)*gofastcore.CellCost + textOf(row)) {
-    // keep the rows before this one, warn limit.exceeded, stop reading
-}
-// and for each cell of the row that has a detail (Table.Cells)
-gofastcore.DetailCost + len(d.Href) + len(d.Formula) + len(d.Value)
-...
-opts.ExtractChild(ctx, name, mime, reader, size) // this ctx: the child shares the budget
-```
-
-The context carries the budget to the extractor of an embedded document, of whatever library: its `WithTextBudgetFor` gives it no more than its parent has left, and its `Close` takes what it used from its parent. Embedded documents are extracted one after another, so the result does not depend on timing. An extractor that reads a document again from the start, to cut it at the same place whatever the number of workers, calls `Reset` first. One that has stopped at the limit by a count of its own (an outline already cut there) calls `Exhaust`, so that nothing is left for what follows. One that keeps text before it is known whether the document gives it, the text drawn in its pictures (package `metafile` does it), notes it with `Hold`, which bounds it by the same limit and takes nothing; where `HeldOver` says that some was let go, a document whose parts were read side by side is read again in order. One that needs the limit itself, for a bound of its own (the text of one page before it is laid out), takes `opts.Limits.TextLimit(size)`.
-
-The limit on decompressed bytes is shared in the same way, for the same reason turned around: each document's own count stops a bomb, and a document that embeds thousands of bombs, each just inside the limit, would cost thousands of limits. `WithDecodeBudget(ctx, opts.Limits, default)` gives the budget for one reading; before an embedded document is handed to `ExtractChild` the extractor sees to it that the budget says what the document has left (`Take` as it goes, or `Settle(left)` from a count of its own), and the child, reading within what it is given, takes what it used from its parent on `Close`.
-
-### Embedded documents
-
-An email attachment may be a PDF; a PDF may embed a spreadsheet. Extractors do not import each other. The caller injects a dispatcher as `Options.Child`, and an extractor hands every embedded file to `opts.ExtractChild(...)`, appending the result to `Children`:
-
-```go
-doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mime, reader, size))
-```
-
-An extractor that gives the child's bytes up (a buffer it made for them and never writes into again, as a decoded attachment) hands them over as `OwnedBytes(data)` rather than `bytes.NewReader(data)`. An extractor that reads its whole input into memory (go-fast-pdf) takes them with `BytesOf(r, size)` and reads them in place instead of copying them, and its document may share their memory; a buffer given back to a pool, or a slice of one, is never handed over as owned.
-
-`ExtractChild` always returns a document, so every embedded file is at least listed with its name and size. When the child was not extracted, the result has no parts and one warning whose code says why: `limit.exceeded` (error: the depth limit, `Limits.MaxDepth`, was reached, as Bounded input has it for every cut), `child.not_extracted` (warning: no `Child` supplied, or nothing to hand over), `child.unsupported`, `child.encrypted` or `child.failed`. The last three are chosen from the error the child extractor returned, so a dispatcher should return `ErrUnsupported` for formats it has no extractor for.
-
-**The picture of an embedded document.** An embedded document is shown by a picture, often a drawing of its content, whose text would then be given twice. `Options.ReadsChild(name, mime, r, size)` says whether the document can be expected to be read, and all libraries decide by it whether the drawn text is given: an extractor asks when it makes the part with the picture, before any embedded document is read, so that the answer is the same whether a document is read whole or in parts. It answers with `Options.ChildReads`, which the program that sets `Child` sets beside it: a dispatcher says there whether it has an extractor for what the name, the media type and the first bytes are, and that an encrypted or broken file is not read. Without `ChildReads`, and past `Limits.MaxDepth`, the text is given. It is lost where a document that looks whole turns out to have no text or cannot be read; `child.failed` or `child.encrypted` says the second.
-
-The renderers leave children out unless `RenderOptions.Children` is set. Then each child follows the document's own parts, depth first, after a line that names it (`<!-- child 2: report.pdf -->` in Markdown, `[child 2: report.pdf]` in text; a nested child is `child 2.1`), and the same options apply to it. JSON always has the children.
-
-**Where a child stands in its parent.** An extractor that knows where an embedded document stands sets the child's `Source.Origin` (`ChildPlace`): the parent's `Part` and the place in it (`Loc`: the box of an object on a page or slide, the byte span of an attachment in a message, the member of a package in `Loc.Path`), and gives the parent's block that stands for it (an object's picture, a picture a message shows) `Attrs["child"]` (`AttrChild`) = the child's number among that document's children, from 1. **`Document.Separate`** gives the document and each child at any depth as documents of their own, without their `Children`, parent first, depth first, each child's `Origin` completed with its `Path` among the children (`3`, `3.1`, as the renderers label them) and its parent's name: what a pipeline indexes separately and still traces to its place. Every command's `-children=separate` writes them so, in JSON as in Markdown and text (`RenderFlags.Separate`); in Markdown and text such a child begins with the line that names it and its parent (`<!-- child 2.1: report.pdf in mail.eml -->`), as it would stand after its parent's parts.
-
-A library never imports another extractor. A command (`cmd/gofast<lib>`) may, to build its `Child` dispatcher: go-fast-email's command hands HTML and RTF bodies to go-fast-html and go-fast-rtf. The library's package still imports only core and the standard library; the module's `go.mod` lists the other extractors because its command needs them.
-
-### Commands
-
-Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]`, `-emphasis` (on by default), `-fragment` (HTML: one `<article>` in place of a page) and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
-
-**Places in Markdown and text** (`RenderOptions.LocMarkers`, `-loc-markers`; for HTML, see above). Pipelines that chunk the rendered text rather than the JSON keep each block's citation: a line before each block that has a place gives its part and its `Loc`'s fields under their JSON names, `<!-- loc page 3 bbox=72,90,540,130 -->` in Markdown (a comment, not shown), `[loc body 1 path=word/footnotes.xml offset=20 length=8]` in text, and an e-book's page label so: `[loc chapter 2 page_label=xii offset=120 length=310]`. `offset` is written whenever `length` is, 0 included. A value that is empty or holds a space, a quote, `=`, `]`, `--`, a control character (a tab or line end too) or bytes that are not UTF-8 is quoted as Go quotes strings (`strconv.Unquote` gives it back); in Markdown, where `--` would end the comment, `--` inside the quotes is written `-\x2d`. A block run on to the one before it (`Continued`) is in that block's text and gets no line; a footnote written after its paragraph's continuation keeps its own part. In Markdown the line ends a list or quote.
-
-```go
-render := gofastcore.AddRenderFlags(flags)
-flags.Parse(args)
-ro := &gofastcore.RenderOptions{}
-render.Apply(ro)
-```
-
-`-spans` is defined by `AddSpansFlag`, with what holds for the command's own formats alone as a note, and `Spans(format)` is the value for `Options.Spans`: what was given, else on for Markdown and off for JSON and text.
-
-```go
-gofastcore.AddSpansFlag(flags, "")
-...
-opts.Spans = render.Spans(*format)
-```
-
-`-images` and `-images-dir` are defined by `imagefile.AddFlags`, with a note as for `-spans`, in every command whose formats have pictures (go-fast-xml's have none). `-images files` saves them to `-images-dir`, or without one beside the output: `report.images` for `-o report.md`. Only the pictures the Markdown shows are saved; JSON has them all. A command that reads web pages calls `imagefile.Beside` before it writes Markdown. `Output` checks the flags against what the command writes and gives the value for `Options.Images` and a `Saver`, nil when nothing is saved:
-
-```go
-pictures := imagefile.AddFlags(flags, "")
-...
-mode, saver, err := pictures.Output(imagefile.Target{Format: *format, File: *output}, render) // an error of usage
-opts.Images = mode
-...
-if err := saver.Save(doc, ""); err != nil { ... } // before doc is written, which it then is not
-```
-
-A command that reads files encrypted for a certificate (an Office file, a PDF with the public-key security handler, or one embedded in another document) offers `-key` the same way: `AddKeyFlag` defines it, each use reads the RSA private keys in a file (PEM, any number of keys among certificates, or one key in DER; PKCS #1 or #8; at most `MaxKeyFile` bytes; an encrypted key is refused), and `Keys()` gives them for `Options.Keys`. `ReadKeyFile` is the reader alone. An error names the file and never shows what it holds.
-
-```go
-keys := gofastcore.AddKeyFlag(flags)
-flags.Parse(args)
-opts.Keys = keys.Keys()
-```
-
-A command that reads presentations offers `-unused-masters` for `Options.UnusedMasters` the same way: `AddUnusedMastersFlag` defines it and returns its value.
-
-```go
-unused := gofastcore.AddUnusedMastersFlag(flags)
-flags.Parse(args)
-opts.UnusedMasters = *unused
-```
-
-A command that reads PDF offers `-skip-scan-images N` the same way: `AddSkipScanImagesFlag` defines it and returns its value, for `SkipScanImages` of the extractor. It is not in `Options`, since only go-fast-pdf has such pages: go-fast-pdf's own command and `gofast` have it, and `gofast` hands it on to PDF files wherever they are, an attachment of a message included.
-
-```go
-skip := gofastcore.AddSkipScanImagesFlag(flags)
-flags.Parse(args)
-extractor := &gofastpdf.Extractor{SkipScanImages: *skip}
-```
-
-`-stored` and `-exclude-display` take an optional value:
-
-| Given | `-stored` | `-exclude-display` |
-|---|---|---|
-| the flag alone, `=true` or `=all` | every kind (`Stored`) | every reason (`DisplayAny`) |
-| `=false` or `=` (empty) | off | off |
-| names separated by `,` or `+` (`=markup_comment,field_code`, `=hidden`) | those kinds only (`StoredKinds`), in the stored part or in any other | those reasons only |
-| a name that is not a kind or a reason | an error that lists the kinds (`StoredKindNames()`) | an error that lists the reasons (`hidden`, `no_ink`) |
-
-All seven flags are in every command, even where the library itself never writes that content: an embedded document read through `ExtractChild` may. A command may add a note of its own to a help text with `flags.Lookup(name).Usage += " (...)"`.
-
-Two more helpers keep the commands alike:
-
-- **`Document.Remarks()`** (or `Remarks(warnings)`, for the warnings a command that writes a document a part at a time gathered, its children's included) sums up, for standard error, what a document's warnings, its own, its parts' and its children's to 64 levels deep (a child that failed is listed with a warning of its own), say that a person running the command would want to know without reading the JSON: the codes of the warnings of severity error, sorted, each with its count when it occurs more than once (`warnings: child.failed (2)`), or nothing. Where a limit was reached it goes on in plain words: `warnings: limit.exceeded (3); part of the file was cut or left out at a limit: raise -max-text-bytes to read more of it`. The command gives `Remarks` the names of its options that set a limit; the one whose field the warning's message names, `(Limits.MaxTextBytes)` or `(Limits.MaxDepth, 4)`, is said, and none when no option raises the limit. An option sets the field of `Limits` it is named after (`-max-text-bytes`); one that sets another field is given with it (`-max-cells=Extractor.MaxCells`), as `-max-depth` must be in a command where it is how deeply elements may nest (`Extractor.MaxDepth`) and not how deeply embedded documents are followed. A command writes it after the file's name, unless `-quiet`.
-- **`AddTimeoutFlag`** defines `-timeout`, the longest one file may take (`DefaultTimeout`, 30 s), and **`StartFile(ctx, limit, used)`** starts the clock of one file: the context to read it with, and a function that gives the file's error, a `*TimeoutError` (`ErrLimitExceeded`) if the limit passed whatever the reading returned.
-- **`HeldOutput`** holds what is written for a file until the file is read whole, in memory up to 64 MiB and past that in a temporary file only the user can read, so that a file that fails partway leaves none of it.
-- **`PointToGofast(child)`** wraps a command's `Options.Child`: an embedded file it refuses with `ErrUnsupported` (listed with `child.unsupported`) gets a message that ends with `ReadByGofast`, "the command gofast of github.com/go-fast-docs/go-fast reads embedded files of every go-fast format". A library's command reads its own formats and those of the extractors it imports one way (Dependencies, above); the umbrella command `gofast` reads the rest.
-
-```go
-opts.Child = gofastcore.PointToGofast(dispatcher)
-...
-if note := doc.Remarks("-max-decoded-bytes", "-max-text-bytes"); note != "" && !quiet {
-	fmt.Fprintf(stderr, "%s: %s\n", path, note)
-}
-```
-
-### Reading a document a part at a time
-
-A library whose documents can be large offers, beside `Extract`, a `File`: a file opened once whose parts are read when they are asked for, so that a caller that handles a part and lets it go holds about one part at a time, however large the file. go-fast-ooxml and go-fast-msbin offer it with the same methods; go-fast-pdf (PDF, XPS and OpenXPS) with fewer, as below. go-fast-odf, go-fast-rtf, go-fast-html, go-fast-email and go-fast-xml offer none: they read a document whole.
-
-| Method (go-fast-ooxml, go-fast-msbin) | What it gives |
-|---|---|
-| `Open(path, opts)`, `OpenBytes(data, opts)`, `OpenReaderAt(r, size, opts)` | the `*File`: functions with default settings, and methods of the library's `Extractor`. Opening identifies the file and reads its properties and what its parts share; the errors are those of `Extract` |
-| `Close()` | closes the file if `Open` opened it; the `File` is not used after it |
-| `Format()`, `Source()`, `Metadata()` | as in the document, known once the file is open |
-| `NumParts()` | the number of parts, the stored part included |
-| `Sheets()` | a workbook's sheets (number, name, hidden), without reading them; empty for other formats |
-| `Parts(ctx)` | an `iter.Seq2[Part, error]` over the parts `Options.Parts` selects, in order, each read when the loop reaches it (a few ahead with more than one worker) and the caller's to keep or let go |
-| `Part(ctx, n)` | the part numbered `n`, from 1, whether or not `Options.Parts` selects it |
-| `Document(ctx)` | the document `Extract` returns |
-| `Warnings()` | the document's own warnings, as in `Document.Warnings` |
-| `Children(ctx)` | the embedded documents, as in `Document.Children`, through `Options.Child` |
-
-What a caller can rely on:
-
-- **The parts are the document's.** Each is the part `Document` gives, complete: its warnings are on it and `Part.Finish` has been called. The bytes of a picture that several parts show (`ImagesData`) come with the first of them.
-- **The stored part comes last, and only with the whole document**: `Parts` gives it after the others when `Options.Parts` is the zero value, and not for a range.
-- **What concerns the document as a whole is complete only once the parts are read.** `Warnings` gives those known when the file was opened and those that the parts read so far give rise to. `Children` gives the embedded files, with what the parts read so far left of `Limits.MaxTextBytes`; which files they are depends on the parts read (go-fast-ooxml gives those embedded in the parts read so far), and what it finds adds to `Warnings`. A program that writes a document a part at a time reads every part, then `Children`, then `Warnings`, and writes them in that order (`PartWriter`, below).
-- **Errors.** `Parts` yields an error, with an empty part, and stops: when no part is selected (`ErrNoPartsSelected`), when the context ends, or when the file can no longer be read. A part that is damaged or cut short by a limit is no error: it comes with a warning that says so.
-- **Concurrency.** A `File` is safe for concurrent use. A limit of `Options.Limits` counts over one pass (one call of `Document`, `Part` or `Children`, one run through `Parts`); passes made at the same time share it.
-
-go-fast-ooxml adds `Outline()` (a presentation's sections, known once the file is open) and `Rows(ctx, n, band)`, a sheet read a band of rows at a time, for a sheet too long to hold.
-
-go-fast-pdf's `File` has `Open`, `OpenBytes`, `OpenReaderAt`, `Close`, `Format`, `Metadata`, `Outline`, `Warnings`, `Parts` and `Document`, with these differences:
-
-- `NumPages()` in place of `NumParts()`: the pages of the file, whatever range is selected; the stored part is not counted.
-- No `Source`, `Sheets`, `Part(n)` or `Children`. A page by its number is `Page(n).Part()`, and that part is read by itself: compared with no other page (no running headers or footers but those it declares, no paragraph continued from the page before, headings by the type of that page alone), with image data on the first block that shows it on that page, and the limits applied to the page alone. The attached files come only with `Document`.
-- `Parts` gives the parts that `Document` gives, each page compared with those around it before it is handed out, and the stored part last, as above. A part is never an error: a page that cannot be read is a part with `part.failed`. The error comes once, after the parts, when the context ended or a limit was reached (`ErrLimitExceeded`), where go-fast-ooxml and go-fast-msbin put `limit.exceeded` on the part that was cut.
-- `Close` may be called twice; the parts handed out stay valid, and the methods then return `ErrClosed`.
-
-### Writing a document a part at a time
-
-`PartWriter` writes a document as a `File`'s parts come, so that what is held is about one part and never the whole document. `NewMarkdownRenderer` and `NewTextRenderer` give a `Renderer`, which writes what `WriteMarkdown` and `WriteText` write; `NewJSONWriter` a `JSONWriter`, which writes what `AppendJSON` writes. Each is opened on an `io.Writer` with the document's fields that come before its parts:
-
-```go
-head := &gofastcore.Document{SchemaVersion: gofastcore.SchemaVersion,
-	Source: f.Source(), Metadata: f.Metadata(), Outline: f.Outline()}
-pw := gofastcore.NewMarkdownRenderer(w, head, renderOpts) // or NewTextRenderer, or NewJSONWriter(w, head, jsonOpts)
-for part, err := range f.Parts(ctx) {
-	if err != nil {
-		return err // nothing written if it is the first
-	}
-	if err := pw.WritePart(&part); err != nil {
-		return err
+for _, part := range doc.Parts { // pages, slides, sheets, messages
+	for _, b := range part.Blocks {
+		fmt.Println(part.Number, b.Kind, b.Text)
 	}
 }
-children, err := f.Children(ctx)
-...
-pw.WriteChildren(children)
-pw.WriteWarnings(f.Warnings())
-return pw.Close()
+fmt.Println(doc.Markdown()) // or doc.Text(), doc.WriteHTML, doc.WriteJSON
 ```
 
-- **The bytes are those of the whole document.** `WriteMarkdown` and `WriteText` are built on `Renderer`, so a document gives the same bytes whether its parts are written one at a time or together. What one part leaves to the next is carried as it is within a `Document`: footnotes held back, to be written after a block that continues the one before them; the kind of the last block written and the columns of the last table, which decide whether a continued block of the next part is run on to it; the numbers of the children, which go on from one `WriteChildren` to the next. A `JSONWriter` writes the bytes `AppendJSON` writes, followed by a newline, as a `json.Encoder` ends a value; a document written with no part has `"parts": []`, never `null`. The tests write documents both ways and compare the bytes: documents that carry something from one part to the next, under every combination of the render options and in each JSON form the JSON tests use (`TestPartWriterEveryOption`), and the documents of `TestEverySinkRendersTheSame`, `TestJSONMatchesEncodingJSON`, `TestJSONEdgeCases` and the two fuzz targets.
-- **The calls follow the document's fields**: `WritePart` for each part, then `WriteChildren` and `WriteWarnings` (each any number of times), then `Close`. A call out of that order, or after `Close`, is an error and writes nothing. Of the head, a `Renderer` takes `Source` only (a child written as a document of its own, `Separate`, begins with the line that names it); a `JSONWriter` takes the fields before the parts. A `Renderer`'s `WriteWarnings` writes nothing: Markdown and text have no warnings.
-- **Nothing is written before the first call**, so a program that fails to read the first part leaves its output as it was. What a call gives is passed on to the writer before it returns, but for the footnotes a `Renderer` holds back and the line for pictures at the end of a part; an error once something is written leaves the output cut short. A `JSONWriter` passes its JSON on at the start of any element of a list once 32 KiB are waiting: it holds about one block, row or cell beyond that.
-- **Nothing of a part is kept** once `WritePart` returns, but the number of pictures in a row with nothing to say of them and the footnotes a `Renderer` holds back: it copies their blocks, which share their text, spans and table with the part, and those must not be changed before `Close`.
-
-### Decompression
-
-Package `inflate` (`github.com/go-fast-docs/go-fast-core/inflate`) decompresses deflate streams held in memory, about twice as fast as the standard library: on the deflated members of 3,783 ODT, ODS and ODP files, 3,770 MB/s against `compress/flate`'s 1,740. It came from go-fast-pdf, where it was written and measured. It uses the standard library only.
-
-| | For | Output |
-|---|---|---|
-| `Raw(dst, src, limit)` | a zip member (RFC 1951) | appended to `dst` in one pass |
-| `Zlib(dst, src, limit)` | a PDF stream (RFC 1950), Adler-32 checked | appended to `dst` in one pass |
-| `NewRawReader(src, limit)` | a member too large to hold whole | an `io.Reader`, holding 96 KiB; `Reset` reuses it; `InputOffset` is where the stream ended |
-| `NewGzipReader(src, limit)` | a `.gz` file (RFC 1952, a `.tar.gz`), one member after another, CRC-32 and size checked | an `io.Reader`, as `NewRawReader` |
-| `Decompressor` | the deflated members of a `zip.Reader`: `zr.RegisterDecompressor(zip.Deflate, inflate.Decompressor)` | through a pooled `NewRawReader`; archive/zip checks the CRC-32 |
-
-Each gives the bytes the standard library gives, also for a damaged stream: what was decompressed before the damage, with an error that says which kind it is (`ErrHeader`, `ErrCorrupt`, `ErrShort`, `ErrChecksum`). `limit` bounds the output; past it the output is cut and the error is `ErrLimit`. The tests and fuzz targets compare each with `compress/flate`, `compress/zlib` and `compress/gzip`. Through `Decompressor`, a damaged member can keep up to 32 KiB more of its output before the error than with `compress/flate` (or at most 4 KiB less): archive/zip drops the read that ends a member short of its size or passes it, and the reads are cut differently.
-
-### Zip archives cut short
-
-Package `ziprecover` (`github.com/go-fast-docs/go-fast-core/ziprecover`) opens a zip archive the same way for every library, including one cut short in transit (a stopped download, a crawl's size cap), which has lost the directory at its end. `Open(r, size, limits)` returns a `*zip.Reader` with `inflate.Decompressor` registered, or for a file that is not a zip, archive/zip's error (matching `ErrNotZip`). For a cut file it also returns a `*Recovery` saying what was found, and `Recovery.Message` gives the text of the `input.repaired` warning, worded the same in every library.
-
-- **How members are found.** Recovery runs only when the directory cannot be read and the file begins with a member's header. It reads the headers in order from the first byte and stops at the first offset that holds none. It never searches for things that look like headers, so a header inside a member's data (a zip stored in the archive) is never taken for a member.
-- **A member whose sizes follow its data** is decompressed to find where it ends, which also gives its size and CRC-32. Its directory entry is then written, and archive/zip checks every whole member's CRC-32 as usual. A header that gives its sizes as 0xFFFFFFFF, with an extra field of the 64-bit kind, and also says that they follow the data (LibreOffice writes such members) is read the same way, stored or deflated: the sizes are those found. One that gives its sizes as 0xFFFFFFFF and has none after its data ends the recovery there, with the members before it.
-- **A stored member whose sizes follow its data** ends at the first descriptor after it that gives the length it would have there, is followed by a header, and holds the CRC-32 of the bytes before it, in any of the four forms a descriptor has: its two sizes of four bytes each or of eight (the 64-bit kind, which .NET writes after every member whose sizes follow it, as in an XPS document), with the signature in front or without. (The CRC-32 is carried on from one place that looks like a descriptor to the next, so that each byte is checksummed once and the time grows with the member's length, not its square.) That cannot match by chance; go-fast-ooxml's code stopped at such a member, which Go's own zip writer makes (an EPUB's `mimetype`). If none is found, the member is taken as the one the file ends inside.
-- **The member the file ends inside** is kept. Reading it ends in an error after the text that is there. For a stored member cut inside its descriptor, that text includes what is there of the descriptor, at most 23 bytes (15 where the sizes are of four bytes).
-- **A zip stored inside a cut archive.** `archive/zip` alone would read that zip's directory as the file's own, so `Open` checks that the directory lists the member at the file's first byte, and recovers the file if it does not.
-- **Names** are the caller's to clean: an archive whose names archive/zip calls insecure (with `GODEBUG=zipinsecurepath=0`) is read whole, not recovered, and one cut short is recovered as any other, its names as they are.
-- **Bounds:** `Limits.MaxMembers`, the members recovery finds (`ErrTooManyMembers`; a sound archive's members are the caller's to count), and `Limits.MaxDecodedBytes`, the decompression done to find member ends (`ErrBudget`). Files of 4 GiB or more are not recovered, as a directory of the plain kind cannot describe them.
-- **Speed and memory.** A file of up to 32 MiB is read into memory once to find member ends with `inflate`; a larger one is read from the file with `compress/flate`. The end of a stored member whose sizes follow its data is searched in reads of 64 KiB that are kept from one member to the next, so many such members are found reading the file a few times over (2,000 of 100 bytes: 2.1 times its size), not in a read of 64 KiB each.
-
-It was go-fast-ooxml's recovery, which go-fast-odf had copied.
-- **Compared with that code** on 12,103 ODF, OOXML and EPUB files, each cut at 13 places (156,442 cuts), it finds the same members, sizes, CRC-32s and contents, with three exceptions:
-  - the 937 cuts that end just after a stored zip, which that code read as the stored zip;
-  - 6 cuts of a LibreOffice test file of stored members with descriptors (`dd-stored.docx`), where it reads 14 to 18 members, not 12;
-  - the size recorded for a member damaged inside its data, which is now the rest of the file. It reads to the same text and the same error.
-- **Speed:** opening those cuts takes 31% less CPU.
-
-### Number formats
-
-Package `numfmt` (`github.com/go-fast-docs/go-fast-core/numfmt`) shows a spreadsheet cell's value the way the cell shows it: through its number format (`"#,##0.00"` writes 1234.5 as `1,234.50`, `"0.0%"` writes 0.125 as `12.5%`), with up to four sections for positive numbers, negative numbers, zero and text. go-fast-ooxml (xlsx, xlsb, SpreadsheetML 2003, chart data) and go-fast-msbin (xls, chart data) use it, so that the same cell shows the same text from every format. OpenDocument files store what a cell shows, so go-fast-odf needs none. It uses the standard library only.
-
-| | |
-|---|---|
-| `Parse(code)` | a format code, parsed; it does not fail: a code that cannot be understood gives General |
-| `General()`, `Builtin(id)` | the General format; the code of a built-in format by its number |
-| `Format.Number(dst, v, date1904)` | appends `v` as the format shows it, and a `Result`: `Shown`, `Blank` (the format shows nothing, so the value is written in full and the caller can say the cell hides it; but zero shown as nothing, an everyday choice, gives `""` and `Shown`) or `Date` |
-| `Format.Text(dst, s)` | appends a cell's text as the format shows it, and a `Result`: `Shown`, or `Blank` where the format shows no text (`;;;`, or a fourth section with no `@`) and the cell holds some, white space alone included, which is written instead |
-| `Format.TextKept(dst, s)` | appends a cell's text as the format shows it, the text as the cell holds it, white space at its ends included, and the white space the format adds before or after it (padding, a literal space) not written at the ends: what a reader gives as the cell's text |
-| `Format.Full()` | the format that writes a number as the format does with every digit it has, where the format rounds: `840.582` through `#,##0`, `29.536178%` through `0.00%`. A number a fraction would round has decimals (`3.3`, not `3 2/7`), one too small for zeros is in scientific notation, a duration has the seconds its format leaves out. What a library uses unless `Options.Rounded` is set |
-| `Unround(dst, shown, v, comma)` | the same for a file that states the text a cell shows beside its value, as OpenDocument does: `€ 302,0` for 302.01 is `€ 302,01`. The text stays as it is, and the second result is false, where it is not the value rounded |
-| `DecimalComma(tag)` | whether numbers are written with a decimal comma in a language, for `Unround`'s `comma` |
-| `AppendGeneral(dst, v)` | appends `v` in General: its digits, up to the fifteen a spreadsheet keeps |
-| `Format.PlainText()`, `Format.IsDate()` | what the format is |
-| `NewCache(entries)`, `Cache.Number(f, dst, v, date1904)`, `Cache.Reset()` | remembers what `Format.Number` made of recent values; see below |
-
-`Format.Number` rounds as the format says; `Full` does not. Two more things are not as displayed, on purpose. Dates and times are written in ISO 8601 whatever the format, since `03/04/2026` names two days depending on where the file was made. Padding (space the width of a digit or of a character, `?` or `_x`) is written as one space, a character repeated to fill the cell (`*x`) as nothing, as LibreOffice's text has it (`"$"* #,##0.00` gives `$1,234.50`), and space at the ends is removed: of a number, and with `TextKept` the format's own around a cell's text, whose own white space is kept. Numbers are rounded on their fifteen significant digits, half away from zero, as a spreadsheet does, so 0.1+0.2 shows as 0.3.
-
-The behaviour is held to what LibreOffice shows: `testdata/libreoffice.tsv` has 7,392 pairs of format and value with LibreOffice's text, and the tests check every one. go-fast-ooxml's `TestNumberFormatTable -update` writes the table, from a workbook LibreOffice shows. It was go-fast-ooxml's engine, which go-fast-msbin had copied, moved here unchanged.
-
-**A cache, for a sheet's repeated values.** A column often holds the same amount, date or code many times. `Cache.Number(f, dst, v, date1904)` gives what `f.Number(dst, v, date1904)` gives, always, and copies the text when the same format, value and date system came recently. The key is the `*Format`, so the formats must be parsed once per workbook, not once per cell.
-- **Size.** `NewCache(entries)` takes the most entries the table may grow to, rounded down to a power of two, at most 2^20. Under one gives the nil `*Cache`, which remembers nothing and is `Format.Number`; so does a `Cache` not made by `NewCache`. The table starts at 64 entries and doubles, keeping its entries, each time it has missed as many values as it has entries. An entry is 24 bytes, plus its text in a buffer bounded at 64 bytes an entry. A full table of 4,096 entries holds about 368 KB.
-- **One per sheet reader.** A `Cache` is not safe for concurrent use. `Reset` empties it when a sheet begins and keeps its memory; a reader that makes a new sheet reader for each sheet can keep its caches in a `sync.Pool` between sheets.
-- **The size is the library's choice**, a trade of memory for speed measured in each library. A cache too small for a sheet's distinct values can cost more than it saves. go-fast-msbin measured its 1,111-workbook batch 7.9% faster with 4,096 entries (all workers), go-fast-ooxml its Common Crawl batch 1.6% faster with 256 (one worker), with the output unchanged.
-
-### Shared readers
-
-Code that more than one library needs lives here once, so that a fix is made once and every library reads the same bytes the same way. Each package came from the libraries that had a copy of it; where the copies differed, the one here keeps every fix.
-
-| Package | What it reads | Came from |
-|---|---|---|
-| `charset` | text in a character encoding: UTF-8, UTF-16, the Windows code pages, the DOS code pages 437 and 850, Mac Roman, the WHATWG Encoding Standard's single-byte encodings, Shift_JIS, GBK, GB18030, EUC-KR, Big5 (with HKSCS), EUC-JP and ISO-2022-JP; by label (`Lookup`), by Windows code page (`CodePage`) or by a font's character set (`ForCharset`); whole (`Decode`, with a map back to source offsets), in pieces (`Decoder`, `NewReader`), a byte at a time (`Decoder.Byte`, `PageDecoder` for code pages that change from byte to byte, whose `ASCII` says when a run of ASCII may be taken as it is, with no call per byte) or as a string (`DecodeCodePage`); and what decides an encoding (`SniffText`, and `SniffHTML` with the HTML standard's `<meta>` prescan) | go-fast-html (shared with go-fast-xml), go-fast-email, go-fast-rtf (shared with go-fast-msbin), go-fast-ooxml |
-| `xmlscan` | XML, as a stream of tokens, in bounded memory, without allocating per token; namespaces by number (`Options.Spaces`) and by URI | go-fast-ooxml, go-fast-odf, go-fast-xml |
-| `opc` | the container of the Open Packaging Conventions (Word, Excel, PowerPoint, Visio, XPS): the zip archive, the content-types table, relationships, part names, interleaved parts, the decompression budget | go-fast-ooxml |
-| `cfb` | compound files (the container of the binary Office formats, Outlook messages, encrypted Office files), and writes them (`Write`, `Export`); `cfbtest` builds them for tests | go-fast-msbin, go-fast-email, go-fast-ooxml |
-| `clean` | strings to the text conventions: valid UTF-8, no control characters, the code points from U+0080 to U+009F as their windows-1252 characters (U+FFFD for the five with none), line ends as line feeds, ligatures as letters, labels bounded (`MaxLabel`, 4 KiB: `Label`, `Address`, `Name`, `Bounded` and their `Cut` forms return no more than their bound in bytes of the result, which a code point from U+0080 to U+009F or a byte that is no character makes longer than what was read, and report a cut only when something other than white space is left out); `String` and `Append` return the number of control characters removed, `StringCounts` and `AppendCounts` that and the code points read as windows-1252 and replaced (`Counts`), for the two warnings; with `StringMapCounts`, a map from offsets in the string back to the bytes it was made from, true where a character is written longer than it was read (U+0080, two bytes, as the euro sign, three); and the white space of text not yet cleaned, which is `unicode.IsSpace` but for U+0085 (`IsSpace`, `TrimSpace`, `TrimSpaceBytes`, `Fields`): Go's `strings.TrimSpace`, `bytes.TrimSpace` and `strings.Fields` take U+0085 for white space, so they take the ellipsis from the end of a raw value and split a word at one; a library trims and splits raw text with these and writes none of its own (cleaned text holds no U+0085, and the standard functions serve there) | go-fast-ooxml and go-fast-msbin, go-fast-odf |
-| `symbol` | the characters of the Symbol, Wingdings and Webdings fonts, as Unicode | go-fast-ooxml, go-fast-msbin |
-| `label` | list labels and page labels: bullets, Roman numerals (`Roman` to 3,999, `RomanN` with a bound of the caller's, and `ParseRoman`, which reads back exactly what they write), letters as Office repeats them (`Letters`: AA, BB; `LettersN` with a bound of the caller's) | go-fast-ooxml, go-fast-msbin, go-fast-pdf |
-| `blocktext` | the text of a block built from the pieces a reader finds (`Append`, or `AppendRune` a character at a time): white space collapsed or kept (`Collapse`, `Keep`, `KeepLineEnds`), line breaks, spans opened and closed around the text (`Open`, `Close`) and kept true through what the text does, the text cleaned as it is added (or, for text the reader has cleaned, `AppendClean`) and what cleaning did counted for the warnings (`Removed`; `Mapped` and `Replaced` for the code points from U+0080 to U+009F, among them U+0085, which is the ellipsis and not white space in any mode), trimmed and its display reasons placed when the block ends (`Finish`; `KeepIndent` and `KeepTrailing` keep the white space at an end, and `KeepStated` with `KeepIndent` the white space a file states at both ends, what is written in `Keep` mode, with `AppendClean` or as a line break, and not what collapsing made: a spreadsheet cell's text), spans with display reasons settled so that taking them out gives the text shown; `Pos`, where the next letter will land; lines joined into one block, a line feed between two, as a note's or a cell's paragraphs are, with a line hidden whole taking the line break that sets it apart (`Lines`; `KeepEnds` for a cell's lines built with `KeepStated`, which keeps the white space at the ends and the empty lines: a cell's paragraphs `a`, `` and `b` are `a\n\nb`), and a table among them as lines, its hidden rows and columns with their line breaks and tabs (`Lines.AddTable`) | go-fast-html, go-fast-odf, go-fast-rtf; written for the libraries that build text from runs |
-| `vba` | the source of a VBA project, in any storage of a compound file (`Read`) or a vbaProject.bin (`ReadBytes`); `vbatest` builds projects for tests | go-fast-msbin, go-fast-ooxml |
-| `rfc822` | Internet messages and MIME: the header section (each field with its place, `Offset` and `Length`), encoded words, parameters (as mail has them, RFC 2231, and as browsers read MHTML, `ParamsRelaxed`), multipart bodies (`Split`, and `SplitAnywhere` for MHTML; each part's place in `Offsets`), transfer encodings (`Base64`, with `Base64Bad` for whether the text was damaged, or both in one pass with `Base64Checked`; `QuotedPrintable`; `NewTransferMap` takes offsets in the decoded body back to the body as written), and mail's reading of character sets over `charset` (`DecodeCharset`: US-ASCII text that is valid UTF-8 is UTF-8, `utf-16` without a mark is big-endian; `DecodeCharsetMap` with a map back to the bytes). The maps let a library cite text it decoded by the bytes of the file, as go-fast-email does | go-fast-email, go-fast-html |
-| `envelope` | what protects an encrypted package in its compound-file envelope (rights management, including the .NET classes' `EUL-` licences around XPS; a password or certificates; not stated), and one wording of it for the error (`Message`) | go-fast-ooxml, go-fast-pdf, go-fast-msbin |
-| `fieldcode` | the instruction of a Word field, written the same in .doc, .docx and .rtf: its type (`Type`, the first word, in capitals), and whether the field refers outside the document (`External`: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK, IMPORT, DATABASE, RD), asks another program for data (`Active`: DDE, DDEAUTO) or runs a macro when clicked (`Macro`: MACROBUTTON, which a library counts in `input.active_content` as a "field that runs a macro", the kind go-fast-odf counts a `text:execute-macro` field as) or stands for an ActiveX control (`Control`: CONTROL, HTMLCONTROL, counted as an "ActiveX control", go-fast-rtf's kind for `\objocx`) or sends code to the printer when the document is printed (`Print`: PRINT, counted as a "field that sends code to the printer"), by its type (`KindOf`) or by the type number a .doc file stores, which does not depend on the language the instruction is written in (`KindOfNumber`); its words (`Words`), and the character a SYMBOL field shows (`Symbol`); and whether it is a HYPERLINK field whose address runs a script when followed (`Script`, `ScriptLink`: a `javascript:` or `vbscript:` address, read as browsers read it, `ScriptAddress`; counted as an "address that runs a script (javascript:, vbscript:)", go-fast-html's kind for a link's) | go-fast-msbin, go-fast-ooxml, go-fast-rtf |
-| `numbering` | the labels of Word's numbered lists, the same in .docx, .doc and .rtf: definitions of nine levels (start, format by Word's `numFmt` names, label template such as `%1.%2.`, restart, legal numbering, the label's font for bullets, the paragraph style a level belongs to), instances that use a definition with overrides of start or level, a definition that defers to a numbering style (`LinkStyles`), and the counters that run through a document (`Counter.Next`, which gives a paragraph's label and whether the list is ordered); numbers written by `FormatNumber` on top of `label`, and by `FormatNumberIn` in a language (`Lists.Language` for the labels): `ordinal`, `cardinalText` and `ordinalText` are a language's words and suffixes, written in French for a French tag (`1er`, `2e`; `Un`, `Vingt-et-un`, `Quatre-vingts`; `Premier`, `Deuxième`, as LibreOffice writes them, in the masculine, with France's forms for every French tag: no septante or nonante) and in English for every other language and none (`1st`, `One`, `First`), for 1 to 99, other values in decimal. A format not known (`Known`) is written in decimal, and the numbers so written are counted by name for `text.numbering_format_unknown` (`UnknownFormats`, its `Message`; `AddAll` joins the counters of the parts of a document, in the document's order, for its one warning; `Counter.Unknown` counts those of the labels `Counter.Next` writes, and `Counter.LastUnknown` names those of the last label, for a library that then does not give it). `FormatOfCode` names the format of one of Word's numeric codes (MSONFC: the `nfc` of a .doc file, `\levelnfc` of an RTF file) by its `numFmt` name, for the codes 0 to 59 as the table of [MS-OSHARED] 2.2.1.3 gives them (40 is `decimal`, as that table states), 255 `none`, and any other number `nfc` and the number (`nfc60`), which is no format's name and so is written in decimal and reported under that name. Each library reads its format's tables into `Lists` | go-fast-ooxml, go-fast-msbin, go-fast-rtf; go-fast-odf (`FormatNumberIn`, for the formats of a list style it has a name for) |
-| `oleobject` | what an embedded OLE object holds, so that its file is handed to `ExtractChild` and not the compound file around it (`Inspect`, `Object.Read`): a file in a stream (`\x01Ole10Native`, with the object packager's wrapping taken off and the file's own name, `Unpackage`; `Package`, an Office Open XML file; `CONTENTS`, a PDF for one), a Word, Excel or PowerPoint 97-2003 document (named with its extension and media type) or another program's compound document, written out as a compound file of its own; an equation (`Equation Native`, or an OLE1 class `EquationClass` names), which is counted as an equation in `input.unread_content`, not handed on; a link, by the `\x01Ole` stream's flag, counted as `input.external_reference`. `OLE1` reads RTF's OLE 1.0 objects. For the storages of a .doc or .xls file, an `oleObject*.bin` part, an OpenDocument "Object N" member and an RTF `\objdata` alike | go-fast-msbin |
-| `order` | the reading order of the shapes of a drawn page (a slide, a notes page, a Visio page): from the top down, and from left to right among shapes that start beside each other (above the middle of the first of them); what lies wholly outside the page after what is on it; shapes whose place is not known last, in the order they are stored (`Sort`, with `Rank` to say which of the three a shape is). So the same presentation as .ppt and .pptx reads in one order | go-fast-ooxml |
-| `picture` | the data of a picture as its document shows it (Images, above): the position nearest to how it is drawn, of the eight that right angles and mirrors give (`Of`), what the document cuts off it, which is stated and not done (`Cut`; `Cut.Of` for a library whose pictures do not go through `Marks`), what the position adds to its ID and does to its size (`Marks.Place`, or `PlaceSource` for a picture inside a file of another kind), the same for a picture of a web page (`PlaceWeb`) and the orientation in the EXIF data of a JPEG or PNG, which browsers follow (`Orientation`, `Upright`), its data given once, turned, and the warning where it cannot be (`Delivery`, `AsStored`), a PNG or JPEG decoded and written again within bounds reckoned from its header (`Open`, `File`), the header of a JPEG (`ReadJPEG`) | go-fast-ooxml, go-fast-odf, go-fast-msbin, go-fast-rtf; go-fast-html and go-fast-email are to use it |
-| `metafile` | what a drawing of Windows (WMF, EMF) holds besides lines (Images, above), read in step with its size: the one bitmap that it paints (`Info.Picture`, for `picture.Marks.PlaceSource`) and the text that it draws (`Info.Text`). `Files` reads each drawing of a document once, `Info.Place` makes the image block of a place that shows it and gives the note to stand after it, `Texts` leaves the text at one place, `Remarks` gathers what was not read or left out, and `SVG` writes a drawing as SVG | new; go-fast-ooxml, go-fast-msbin, go-fast-odf and go-fast-rtf are to use it |
-| `headercode` | the code of Excel's page headers and footers, the same in .xlsx and .xls (`Text`): the left, centre and right sections (`&L`, `&C`, `&R`) in that order with a tab between two, the fields Excel fills in as its dialog names them (`&P` `&[Page]`, `&N` `&[Pages]`, `&D` `&[Date]`, `&T` `&[Time]`, `&F` `&[File]`, `&A` `&[Tab]`, `&Z` `&[Path]`, `&G` `&[Picture]`), `&&` a single `&`, and what sets how the text looks (font, size, colour, bold and the like) left out | go-fast-ooxml, go-fast-msbin |
-| `entity` | HTML character references: the WHATWG standard's named references, the numeric ones with its replacement rules, and `Classic`, the names HTML 4 had | go-fast-html, go-fast-xml |
-| `langid` | a Windows language identifier, as .doc and RTF files state the language of text, as a language tag (`Tag`: 1036 is `fr-FR`, 2060 `fr-BE`): the table of [MS-LCID] 2.2 (revision 16.0), every row of it that names a tag, 454, the 41 it marks reserved and names among them (0x2409 is `en-029`, 0x082C `az-Cyrl-AZ`), each well formed by BCP 47 (`es-ES` for the specification's `es-ES_tradnl`, whose end names a sort order); an identifier the table names no tag by its primary language (its low ten bits) where the table has one language under it (`fr` for any other identifier of French), and no tag under the six that have several (Norwegian, Croatian with Bosnian and Serbian, the Sorbian and the Sami languages, Tibetan with Dzongkha, and Tamazight, where the specification has `tmz-MA` among the `tzm`); no tag for 0 and 0x0400 (1024), which state no language, nor for the identifiers the specification says change their meaning from one user to the next; the sort order of an LCID (bits 16 to 19) passed over. A lookup allocates nothing and nothing is built when a program starts | go-fast-msbin, go-fast-rtf |
-| `loss` | what the reading of a document left out, cut or changed, counted and put in the words of a warning: what a library's own fixed bounds left out (`NewCap`, `Lost`: one `limit.exceeded` per bound and part, with its count, in the order met), what cleaning did to text (`Cleaned`, `Since`), a value held to a bound when it is cleaned (`CleanBounded`), a table's room in the text budget and the tables the budget ended in (`RowFit`, `TableCuts`), and what a warning that would repeat is about (`Names`). The bounds and their texts are each library's | go-fast-ooxml, go-fast-msbin, go-fast-html, go-fast-xml |
-| `input` | the caller's `io.ReaderAt`, with the first error a read gave kept (`Reader`), so that a file that could not be read is refused with the reader's error and not only as a damaged one (`Explain`) | go-fast-email, go-fast-msbin, go-fast-odf, go-fast-ooxml |
-| `grid` | the tables of a worksheet from its cells: those the workbook declares, and the rest cut along empty rows and columns and marked as inferred (`Sheet.Regions`); the merged and hidden cells of each; its rows held to the text budget; notes put after the table they are on (`Follow`), and all blocks in the order of their cells (`Arrange`) | go-fast-ooxml, go-fast-msbin |
-| `formula` | the compiled formulas of Excel workbooks (.xls and .xlsb) back as text: the tokens laid out alike in both and the stack of operands (`Tokens`), the functions and commands by number, references, the quoting of sheet names, numbers and errors. The tokens that hold a place, a name, a string or an array differ, and each library reads its own | go-fast-ooxml, go-fast-msbin |
-| `mathtext` | the arguments of an equation written in one line in UnicodeMath: which need parentheses (`Group`, `Name`) and which a space before them (`Joins`) | go-fast-ooxml, go-fast-msbin |
-
-**Spans.** A span is a byte range of `Block.Text`, so every change to the text moves its spans. The functions that do it, each written out in two or more libraries before, are in the root package: `AppendSpansShifted` (text joined, or put before the spans), `AppendSpansIn` (the spans of a piece of the text: after a trim or a cut from the front; on character boundaries) and `b.MarkerInText()` (a marker made part of the text). `blocktext` places the display reasons of a block's spans when it ends (`Finish`).
-
-**Paragraph styles that declare a kind.** A paragraph's style name says what it is in the four word-processing libraries alike, read by `KindOfStyle` from one table: Title is a heading of level 1 with `Attrs["style"]` `title`, Subtitle one of level 2 with `subtitle`; Heading 1 to Heading 10 are headings; Quote, Intense Quote, Quotations and Block Text are `quote`; Preformatted Text, HTML Preformatted, Plain Text, Source Code, Code and Macro Text are `code`; Horizontal Line is a thematic break. Word writes its built-in names in English in .docx, .doc and .rtf whatever the language of its interface, and LibreOffice writes the same names (with its escapes, `Preformatted_20_Text`), so no localized names are needed; the case does not matter. A style's outline level, where the format gives one, says more than its name.
-
-**Decoding where the copies disagreed.** The answer here is the WHATWG Encoding Standard's: a byte a single-byte Windows code page leaves undefined in 0x80 to 0x9F is the C1 control of the same value (0x81 in windows-1252 is U+0081), not U+FFFD, as decoded (in text it then follows the text conventions' rule for U+0080 to U+009F, as any such code point does: U+0081 is written as U+FFFD and counted in `text.c1_read_as_windows_1252`); the label ISO-8859-1 means windows-1252; GBK byte 0x80 is the euro sign; Mac Roman is Apple's table (0xDB the euro sign); a lead byte followed by an ASCII byte that makes no character with it is U+FFFD and the ASCII byte is read again; the user-defined areas of code pages 932 and 936 are Private Use Area characters, and Shift_JIS byte 0x80 is U+0080 (which in text follows the same rule).
-
-**The XML scanner's options.** By default it reads as go-fast-ooxml's and go-fast-odf's scanners did: well-formed XML, an error of syntax ends the scan (`ErrSyntax`), what breaks a rule it can read past is read as written and counted (below), comments and processing instructions are passed over, a document type declaration is accepted only if it declares nothing (no internal subset, before the root element, the only one), and an attribute's value is decoded when it is read. The encoding is the one a byte order mark or the XML declaration names, decoded by `charset`. What XML from anywhere needs is in options, so that a reader of Office XML does not pay for it:
-
-| Option | |
-|---|---|
-| `Recover` | read on through damaged markup, counting each repair in `Stats.Repairs`: mismatched end tags, elements left open, a stray `<` or `&`, attributes without quotes or values, markup cut off at the end; elements deeper than `MaxDepth` read as part of their ancestor |
-| `FlattenDeep` | elements deeper than `MaxDepth` read as part of their ancestor (their tags passed over, their text kept) and counted in `Stats.Flattened`, and the scan read on, as `Recover` reads them, with nothing else of `Recover`: damaged markup still ends the scan, and input no deeper than `MaxDepth` reads the same with it as without it. Without it or `Recover`, such nesting ends the scan with `ErrDepth`, and what follows is not read |
-| `DeepNames` | elements deeper than `MaxDepth` given as Start and End tokens with their names, attributes and text, at their depth (`Depth` counts them), and the scan read on, in memory that does not grow with their depth: they are not kept on the scanner's stack, so an end tag past the bound closes the innermost element open there whatever its name (counted, not matched; its End token has the name it writes), and their prefixes are resolved with the namespace declarations in force at the bound. A namespace declaration past the bound is not read (`Stats.DeepBindings`): the element that makes it, and every element and prefixed attribute inside it, is in `SpaceUnknown` until it ends. Each such element is counted in `Stats.DeepNamed`, not `Flattened`. Otherwise as `FlattenDeep`, which it implies: damaged markup still ends the scan, and input no deeper than `MaxDepth` reads the same with it as without it. For a reader that reads text only inside elements of its own, which `FlattenDeep` would pass over |
-| `Markup` | comments, processing instructions and the document type declaration as tokens |
-| `Spans` | each token's offsets in the input (`Span`) |
-| `Resolve`, `ExpansionLimit`, `MaxEntityDepth` | general entities expanded, within bounds |
-| `Decoded` | the input is UTF-8 already, whatever its declaration says |
-| `Bindings` | namespace declarations in scope before the first element (a part of a Flat OPC document) |
-| `MaxAttrs`, `MaxValueBytes`, `MaxTokenBytes`, `MaxDepth` | bounds, the same for input in memory (`NewBytes`, whose window slides over it) as from a reader; names of open elements keep `MaxNameKept` bytes for their End tokens (a Start token has the whole name). A construct longer than `MaxTokenBytes` is cut there, counted, and the scan reads on after it, the same however the input comes in, with nothing longer than the bound held in memory: a start tag keeps its name and attributes as far as the bound holds them (white space between them taken as one byte; a value that does not fit, or is longer than `MaxValueBytes`, cut where a character starts and not inside a reference), the rest of it passed over to its `>` by the grammar of tags and not read, its Start token spanning the whole tag; an end tag whose name runs past the bound is matched to its start tag by its first `MaxNameKept` bytes and its length; a processing instruction's PI token (with `Markup`) holds what is in its first `MaxTokenBytes` bytes, the rest passed over to its `?>`; a document type declaration's Doctype token (with `Markup`) holds its first `MaxTokenBytes` bytes, the rest passed over to its end (without `Markup`, where it is no token, it is passed over to its end as one that fits is); a character reference longer than the bound (written with that many digits), or, with a bound below `MaxEntityName`, an entity reference that does not fit, is kept as written, as text. A `MaxTokenBytes` below `MinTokenBytes` (16) is taken as 16. `ErrTokenTooLarge` and `ErrReferenceTooLarge`, which ended the scan at such a construct up to v0.6.2, are no longer returned |
-
-**What the bounds cut is reported.** The scanner counts each cut its bounds make in `Stats`: attributes past `MaxAttrs` (`AttrsCut`; a namespace declaration among them is still bound, as it changes what the names around it mean, and is not given as an attribute), values cut (`ValuesCut`), names kept in part for their End tokens (`NamesCut`), namespace declarations not read (`BindingsCut`), references not expanded (`EntitiesCut`), elements deeper than `MaxDepth` read as part of their ancestor (`Flattened`, "element nested too deep read as part of its ancestor") or, with `DeepNames`, given as tokens with their end tags not matched (`DeepNamed`, "element nested too deep read without its end tag matched to its start tag") and their namespace declarations not read (`DeepBindings`, "namespace declaration of an element nested too deep not read"), and the constructs longer than `MaxTokenBytes`: document type declarations cut there, with `Markup` or without (`DoctypesCut`, "document type declaration cut to the token limit"), tags (`TagsCut`, "tag longer than the token limit cut"; a value cut with its tag is counted there, not in `ValuesCut`), processing instructions (`PIsCut`, "processing instruction cut to the token limit") and references kept as written (`RefsCut`, "reference longer than the token limit kept as written"). A reader reports any of them that is not zero with `limit.exceeded` at severity `error`, as Bounded input asks of every cut: `Stats.Cuts()` is their sum, and `Stats.CutMessage()` the message, the same in every library. A reader that gathers the counts of several scanners does it with `Stats.AddCuts` (summed) or `Stats.MostCuts` (the larger of each, for a stream read twice), not field by field, so that a count added later is gathered too. Nothing inside an element `Skip` passes over is counted, its cuts included, as none of it is given, and an element nested deeper than `MaxDepth` inside one is passed over, not an error, without `FlattenDeep` too.
-
-**What breaks the rules of XML is reported.** Where the input breaks a rule of XML 1.0 that the scanner reads past, with or without `Recover`, what is written is read as it is, and the place is counted in `Stats.Malformed`, by rule (`Rule`):
-
-| Rule | Counted |
-|---|---|
-| `RuleLessThanInValue` | an attribute value holding `<`, once for each value that is read; `Recover` ends the value there instead, as a repair |
-| `RuleAmpersand`, `RuleCharRef`, `RuleEntity` | a `&` that starts no reference, a character reference without its digits or `;`, a reference to an entity not declared (when `Resolve` is nil); in text or a value that is read; each is counted in `Stats.Repairs` too |
-| `RuleChar` | a character XML does not allow: a control character (below U+0020 but tab, line feed and carriage return), U+FFFE or U+FFFF, written or by a character reference, in text, a value that is read, a comment, a processing instruction or a document type declaration |
-| `RuleAttrSpace` | an attribute with no white space before it |
-| `RuleName` | a name that holds a character names may not hold, or starts with one they may not start with: an element's, in its start tag and in its end tag, an attribute's, a processing instruction's target; or a processing instruction with no target |
-| `RuleDuplicateAttr` | an attribute given twice in one tag: by the same name, or by the same namespace and local name under two prefixes; both are kept (`Attr` finds the first, `AttrAt` gives each) |
-| `RuleQName` | a name Namespaces in XML does not allow: an element's (in its start tag and in its end tag) or an attribute's with two colons, nothing before or after its colon, or a part after it that does not start as a name starts; a colon in a processing instruction's target, or in the name of an entity or a notation a document type declaration declares |
-| `RuleNamespace` | a prefix not declared, of an attribute (reading its value is then `ErrSyntax`, without `Recover`) or, with `Recover`, of an element (without it, `ErrSyntax`); a declaration that undeclares a prefix (`xmlns:p=""`), declares `xmlns`, binds `xml` to another namespace or another prefix to the namespace of `xml` or `xmlns`; a namespace name that is not a URI reference by the grammar of RFC 3986 |
-| `RuleComment` | a comment holding `--`, or whose text ends with `-` |
-| `RuleCDATAEnd` | `]]>` in text, as written (`]]&gt;` is allowed), wherever the text is cut into tokens |
-| `RuleEndTag` | an end tag holding more than its name and white space |
-| `RuleTextOutside` | text other than white space, a CDATA section or a reference, one to white space too (`&#32;`), before or after the root element |
-| `RuleSecondRoot` | an element after the root element |
-| `RuleNoRoot` | input read to its end without an element |
-| `RuleDeclaration` | an XML declaration (`<?xml`, in any case) anywhere but at the start of the input |
-| `RuleDoctype` | a document type declaration not written `<!DOCTYPE`, or, with `Markup`, one after the root element has begun or after another |
-| `RuleDeclarationSyntax` | an XML declaration at the start not written as one must be: `version` and `1.` and digits, then perhaps `encoding` and a name, then perhaps `standalone` and `yes` or `no`, in that order, each after white space, in quotes |
-| `RuleEncoding` | an XML declaration naming an encoding the input is not in, as its byte order mark or its bytes show: another than UTF-8 after the mark of UTF-8, another than UTF-16 in UTF-16, UTF-16 in input that reads as ASCII; it is read as before; with `Decoded`, the reader decoded the input and looks at this itself |
-| `RuleDoctypeSyntax` | a document type declaration not written as one must be: a name, perhaps an external identifier, perhaps an internal subset whose markup declarations, comments, processing instructions and parameter-entity references are each written as XML writes them, with no parameter-entity reference inside a declaration; not what the declarations mean, since nothing is fetched or declared; one the scanner repairs is counted in `Repairs` instead, and one cut to `MaxTokenBytes` (`DoctypesCut`, with `Markup` or without) is not looked at |
-
-**At the end of the input.** A place is counted only where the bytes read show a rule broken, whatever bytes would follow them. What the end of the input cuts short, which more bytes could complete, is not counted: a reference without its digits or `;` (`&#23`, `&amp` at the end), markup kept as text (a `]]>` in it, or as text outside the root element: a `<`, a `<!-`), the one or two `-` a comment ends with, a tag (what a tag breaks is counted when it is read whole). A character XML does not allow is counted where it is read, in what the end cuts short too: no bytes that follow could make it allowed. The end is reported by what ended the input: a reader's error, where a limit cut it (go-fast-ooxml's budget, `opc.ErrBudget`), which `Err` gives; and at a clean end as before: markup cut off is kept as text and a reference cut off kept as written, each counted in `Repairs`, and without `Recover` an element left open is `ErrSyntax`. `RuleNoRoot` is about the end itself, and is counted at a clean end only. So XML that breaks no rule counts none wherever a limit cuts it, and no count comes from where the cut falls. A reader's error ends the scan after the bytes that came before it are read, as far as they go, whether the error comes with them or on a read of its own: text to the error, and the content of a comment or a CDATA section in pieces but for its last few bytes (they may start its end); nothing the error cuts short is repaired as at a clean end (markup is not kept as text, a comment or a CDATA section is not ended there, and a reference it cuts short, `&am` or `&#23`, is text as written, to the error, not counted in `Repairs`), and a character it cuts short in the middle of its bytes is left out, not read as U+FFFD (as `charset.Reader` leaves one out of the input it decodes). The end of the replacement text of an entity is not the end of the input: that text is whole, and what its end cuts short is counted. In input decoded from an encoding other than UTF-16, a character a clean end cuts short is U+FFFD as the decoder reads it, a character like any other, so what comes before it is not at the end. In UTF-16, an odd last byte is part of the end, which cuts its code unit short (the code unit could be any character, `;`, `-` or `>` among them): at a clean end it is left out, and counted in `Repairs` when the scan reaches the end of the input, and what comes before it is read as at the end; so, left out and counted in `Repairs`, is all the input there is when it is the start of a byte order mark or of UTF-16 without one that a clean end cuts short (one byte, `\xFF`, `\xFE`, `\xEF` or a zero byte, or `\xEF\xBB`).
-
-Every rule of well-formedness and of Namespaces in XML that the scanner reads past is counted, here, or in `Repairs` where `Recover` repairs what breaks it (a stray `<`, an end tag that closes no element); what it does not read cannot be, and three things are not counted for that reason: what is inside an element `Skip` passes over (its structure alone is read), an attribute value that is not read, and the name of an attribute past `MaxAttrs` (cut, and counted in `AttrsCut`). Also not counted: an encoding the XML declaration names that no byte order mark and no byte contradicts (a single-byte encoding named for bytes in another reads without a sign of it), and UTF-16 named in one byte order for input whose mark is of the other (the mark decides); with `Decoded`, any encoding named, as the scanner does not see the input as it was written (the reader that decoded it looks at the declaration itself); a namespace name in `Options.Spaces`, which the reader gives and which is taken to be a URI reference; and what is not a rule of well-formedness: what a document type declaration means, and validity. References to U+0000, to a surrogate or past U+10FFFF, and bytes that are not UTF-8, are read as U+FFFD and counted in `CharRefsReplaced` and `InvalidUTF8`, which a reader reports as it reports them now. go-fast-core's `opc` counts what the table of content types and the relationships parts it reads break (`Package.Malformed`), and a reader adds it to its own count; a reader that opens one file as several packages has each part's count given to it instead (`Package.SetMalformedFunc`), to count each part once. A reader reports a count that is not zero with `input.repaired` at severity `warning`, as it reports the scanner's cuts: once per document, the counts of all the XML it read summed (`Malformed.Add`; `Malformed.Most` for one stream read twice), or once per part for XML read for that part alone (an XPS page); with `Malformed.Message()` as the message, the same in every library: `3 places break the rules of XML, read as written: 2 attribute values holding "<", 1 "&" that starts no reference`.
-
-**A document type declaration that declares anything.** Without `Markup` the scanner stops at the first document type declaration before the root element when it has an internal subset (`ErrDTD`), and what follows it is not read. One out of place, inside or after the root element or after another, it passes over to its end and reads on, as below, counting it in `Malformed` (`RuleDoctype`, with what else it breaks) and, when it has an internal subset, in `Stats.InternalSubsets`, so that a reader reading a part as a stream need not read it again (up to v0.6.3 that too was `ErrDTD`). A reader that must read on past one in the prolog scans with `Markup`, where the declaration is a `Doctype` token, and passes over it as it passes over a comment: nothing it declares is read or acted on, no entity is expanded but the five of XML (`Resolve` is nil) and nothing is fetched. A reference to an entity it declares is kept as written (`&e;`) and counted as one to an entity not declared (`RuleEntity`), and one out of place is counted as such (`RuleDoctype`), in what the reader reports with `Malformed.Message()`. `InternalSubset(Text())` tells a declaration with an internal subset as the scanner tells one without `Markup`; the reader counts them, with `Stats.InternalSubsets` of a scan without `Markup`, each once however often its part is read, and reports a count that is not zero with `input.repaired` at severity `warning`, with `InternalSubsetMessage(n)` as the message (or a part of it, beside `Malformed.Message()`), the same in every library: `1 document type declaration with an internal subset passed over: nothing it declares is read, so a reference to an entity it declares is kept as written and counted as one to an entity not declared`. A declaration that declares nothing is passed over with or without `Markup`, and is not one of those counted. The declaration is read to its end as the grammar of XML reads it, with `Markup` and without, whole or in pieces of any size: a quoted literal (a system or public identifier, an entity's value, an attribute's default) to its closing quote whatever it holds, `<`, `>`, `[`, `]` and the other quote among them, and a comment or processing instruction in the internal subset to its end. With `Markup`, a literal outside the internal subset that holds a `<` may also be the sign of a quote left open, the declaration running into the first tag (`<!DOCTYPE r SYSTEM "a.dtd><r>`): it is read to its closing quote when what follows it is what may follow a literal (a `>`, a `[`, or white space and then one of those or another quote), and otherwise the declaration is ended at the first `>` in the literal before the `<`, or else before the `<` (counted in `Repairs`). What decides it must be in the window: where the window is full at the token limit first, the literal is read to its closing quote. Up to v0.6.3 every such literal was taken for a quote left open, so that a declaration with a `<` in its system identifier, which XML allows, was cut there with `Markup` and the rest of it read as markup. go-fast-core's `opc` reads the table of content types and the relationships parts as it always has, without `Markup`, and reads a part again from its start with `Markup` only when the scanner stops at a declaration in it, giving back to the decompression budget what the reading that stopped was charged (`opc.Charged`); read with `Markup` throughout, a declaration not written as XML requires could be read otherwise, and some parts read before would stop. A reader that reads its own parts so does the same: `opc.Charged(c)` is what a reader or closer that `Open`, `OpenPart`, `Chunks`, `Scan`, `ScanPart` or `ScanChunks` returned has taken from the budget so far, a chunk counted whole when it is taken, and `Refund(Charged(c))` puts the budget back as it was before the reading. it counts the declarations with an internal subset in `Package.Doctypes` (`Package.SetDoctypesFunc` for a reader that opens one file as several packages, as `SetMalformedFunc`), and a reader reports them as above. Up to v0.6.3 such a declaration in the table stopped `opc.Open` (`ErrDamaged`), and one in a relationships part stopped `Rels` with what was read before it.
-
-Attributes are read by namespace number (`Attr`, `AttrAt`) or by URI (`AttrURI`, `AttrURIAt`). Windows are pooled: `Release` hands one back, `Reset` and `ResetBytes` reuse a scanner. The tests of all three scanners it came from pass, and so does the comparison with `encoding/xml` over the XML parts of the development corpus's zip packages (`TestAgainstEncodingXML`, where `encoding/xml` reads a part). Measured in instructions, against go-fast-ooxml's scanner on the reads of its own benchmarks: 2 to 4.5 percent more on its large generated documents, 1 to 2 percent more on a batch of corpus files (a third of the Office and OpenDocument files); against go-fast-xml's on its corpus, with `Recover`, `Markup` and `Spans`, 13 percent fewer.
-
-### Testing that limits hold memory
-
-Package `limittest` (`github.com/go-fast-docs/go-fast-core/limittest`) tests that a library's limits hold its memory, by one rule in every library. A small file can stand for far more than it is: a compressed member of gigabytes, one string a million cells refer to, entities that expand each other, a size that is only declared. The limits (`MaxDecodedBytes`, `MaxTextBytes`) must make such a file cost memory in proportion to the limit it is read under, not to what it stands for. Each library's `TestAmplification` holds its cases. It is for tests only.
-
-- **The rule.** `Check(t, Case)` reads the case's input twice, under a byte limit of `Low` (4 MiB) and `High` (16 MiB), and fails the test if a run returns an error, holds more heap than `Ceiling(limit)` (`Factor` times the limit and `Base`: 16 times and 32 MiB), or takes longer than the case's `Time` (10 seconds by default, ten times that under the race detector). The input must stand for at least `Ratio` (100) times `High`, so that a reader that keeps what it stands for, or a share of it, fails by far at either limit.
-- **Why 16 times.** What a limit lets a document keep costs more memory than the bytes the limit counts: a block is 248 bytes besides its text on a 64-bit system, and the collector, at the default settings `Measure` holds it at, takes back garbage late. A compressed document of 70-byte paragraphs held 228 MiB in go-fast-odf and 155 MiB in go-fast-ooxml under a `MaxDecodedBytes` of 16 MiB.
-- **Measuring.** `Measure(fn)` runs `fn` after a collection and reports the most heap it held above what was held before (sampled every 100 microseconds from `runtime/metrics`, and at its end), what it allocated and how long it took. Functions measured at once see each other's heap, so a case does not run in parallel with other tests.
-- **The collector.** Nothing a test finds may depend on the collector's settings or timing; it works the same with the collector at its default settings (the series' rule, 2026-12-15). The heap `Measure` samples holds garbage not yet collected, as much as the collector leaves: under `GOGC=off`, everything the function allocated (a churn of 256 MiB that keeps 8 held 256 MiB, against 16 at the default, on one processor), under `GOGC=5` little more than what it keeps (10). So while the function runs, `Measure` holds the collector at its defaults, a `GOGC` of 100 (`debug.SetGCPercent`) and no memory limit (`debug.SetMemoryLimit`), whatever `GOGC` and `GOMEMLIMIT` in the environment or the test set, and puts the settings back when it returns. The peak is the heap a reader needs under the default collector, and neither it, the time a run took nor `Abort` moves with the settings. When several measure at once, the first to begin holds the collector and the last to end puts back the settings the first found. What holding the settings cannot fix: on many processors a cycle of the collector can end late, and what the function allocates meanwhile counts in its peak (the same churn, at the default on 24 processors, held 20 to 256 MiB from run to run).
-- **A collector that stops the program.** Where that timing decides whether a test passes, `if limittest.Apart(t) { return }` as its first line runs the test in a process of its own, with `gcstoptheworld=1` in `GODEBUG`, which the runtime reads only when a process starts. Nothing is then allocated while the collector works, so the peak follows from what the function holds: the same churn held 21 MiB in each of 20 runs on 24 processors. The bounds are the same. The test fails with what the process wrote if it fails there or does not run there; the process ends when the test's own does, and before its deadline. What it runs is not in the coverage. First let the reader allocate less: that is a gain outside the test too.
-- **Stopping.** While a function is measured, a heap past `Abort` (4 GiB) ends the test process with exit status 2. A reader that ignores its limit fails the test, not the machine.
-- **Small rows.** `CheckRows(t, name, read)` checks that a reader of tables takes each row's cost. It reads each table of `SmallRows` (2,097,152 rows of one empty cell, of one cell of one byte, and of no cell: `RowCount`, twice what `High` holds at `CellCost` a row) under a `MaxTextBytes` of `Low` and of `High`; `read` writes the table in the library's format, reads it with what makes a table cost most (row locations, cell details) and returns how many rows the document keeps. The test fails if that is more than `Rows.Fit(limit)` (what is left of the limit after `BlockCost`, divided by `Rows.Cost()`: `RowCost`, and `CellCost` and the text for each cell), if no row of a table whose rows have a cell is kept, or if the run breaks the rule above (the same ceiling, 10 seconds). A format that cannot write a row with no cell returns 0 for those. One call for each reader of tables: `limittest.CheckRows(t, "docx", func(r limittest.Rows, limit int64) (int, error) { return rowsKept(tableOf(r.Count, r.Cells, r.Text), limit) })`.
-- **Details.** `CheckDetails(t, name, read)` checks that a reader takes the cost of each cell's detail. It reads each table of `DetailRows` (524,288 rows of one cell and 32,768 rows of 64 cells, each cell the text `1` with a detail: a number in a sheet read with `Options.Cells`, or a cell that is a link) under both limits; `read` returns the tables the document keeps. The test fails if they cost more than the limit by the rule (`TableCost`: `BlockCost`, `RowCost` a row, `CellCost` and the text a cell, `DetailCost` and its strings a detail), if they have no row or no detail, or if the run breaks the rule above. One call for each reader that gives details: `limittest.CheckDetails(t, "xlsx", func(r limittest.Rows, limit int64) ([]*gofastcore.Table, error) { return tablesOf(sheetOf(r.Count, r.Cells, r.Text), limit) })`.
-- **Inputs.** `Repeat` is `Head`, then `Body` `Count` times, then `Tail`. `Deflate` (RFC 1951), `Zlib` (RFC 1950, a PDF's FlateDecode) and `Zip` (members stored or, for a `Repeat`, deflated, sizes and CRC-32 right) build it compressed, without holding what it stands for: a segment of copies of `Body` is compressed once and repeated. Zeros compress about 1,000 times, a body of 70 to 90 bytes (a paragraph of XML) about 290 times, so an input that stands for 1,600 MiB is 1.6 to 6 MB. `Zeros(n)` is n zero bytes.
-
-## Schema evolution
-
-`schema_version` changes when a field is removed or its meaning changes. Additions do not change it, including new block kinds: a decoder that meets a kind, part kind, origin or severity it does not know maps it to that enum's `Unknown` value, and unknown style names are ignored. An unknown block renders as a paragraph. Re-encoding such a document writes `"unknown"`, so the original name is lost. `Validate` rejects `Unknown`, since extractors must never emit it.
-
-What the change to 0.5 asks of a program that reads `id`, `width`, `height` or `data` of an image: the `id` is the name of the picture in the file with, where the document shows it otherwise than it is stored, the position (`-r90`) after it, and `-r0` after a name that itself ends so; the size and the data are those of that picture; and `crop` says what the document cuts off and how large the whole is, while the data holds all of it (since go-fast-core v0.12.0; v0.11.0 cut the data and named the pixels left, `-crop1240-1160-624-1238`, in the ID).
-
-## How each format maps
-
-| Format (library) | Part kind | Notes |
-|---|---|---|
-| pdf (go-fast-pdf) | `page` | `BBox` on blocks; structure is `inferred` unless the PDF is tagged or the outline confirms a heading; `Loc.Anchor` from named destinations and the `/ID` of structure elements; where the file states page labels (`/PageLabels`), `Loc.PageLabel` on every block, table row and attached file of a labelled page, and `Name` the label where it is not the page's number (XPS states none) |
-| docx and wordml (go-fast-ooxml), doc (go-fast-msbin), odt and fodt (go-fast-odf), rtf (go-fast-rtf) | one `body` | Heading styles and outline levels give levels; numbered headings and list items carry `Marker`; comments, tracked deletions and field instructions become `note`, and a drop-down form field or content control gives its values as a `note` of type `choices` after its block, with its name in `field`; `Loc.Anchor` is the paragraph id (docx, odt) or the bookmark that starts the paragraph (rtf, doc) |
-| pptx (go-fast-ooxml), ppt (go-fast-msbin), odp and fodp (go-fast-odf) | `slide` | `Name` is the slide title; speaker notes become `note`. What a slide's master and layout put on it is the slide's: their own text, pictures and tables, and the actions of those shapes, are given on every slide that uses them, after the slide's own shapes, text as `header` or `footer` by the half of the slide it is in, each block with its box on the slide and its place in the master (`Loc.Path`, and bytes where the library gives them); the date, footer and slide-number placeholders filled as the slide declares them, a slide-number field showing the slide's number; what the slide switches off (PowerPoint's `showMasterSp`, OpenDocument's `presentation:background-objects-visible` and `presentation:display-*`, a .ppt slide's flags) is given all the same, with `hidden`; an action is counted once in `input.active_content` however many slides show it. The notes master's content follows each notes page, the handout master's comes once, after the first slide. The prompt text of placeholders ("Click to edit") is on no slide and is not given. A master or layout no slide uses is in the `stored` part (`master`) when `Options.UnusedMasters` asks for it (`-unused-masters`), and not read otherwise |
-| vsdx (go-fast-ooxml), odg and fodg (go-fast-odf) | `page` | `Name` is the page name; the shapes' text. vsdx: `Width` and `Height`, shapes in reading order, with `Loc.BBox` where the file gives their position, a used background page as `header`/`footer` blocks on the pages in front of it, shape data as `shape_data` tables after each shape's text, data recordsets as `linked_data` tables in the `stored` part |
-| xlsx and spreadsheetml (go-fast-ooxml), xls (go-fast-msbin), ods and fods (go-fast-odf) | `sheet` | `Name` is the sheet name; each used region is a `table` with `Loc.Range`; drop-down lists become `note` blocks of type `choices`; defined names and macro sheets go to the `stored` part |
-| html, md, txt (go-fast-html) | one `body` | `Loc.Offset`/`Length` into the source; `Loc.Anchor` from `id` attributes; `Loc.PageLabel` from page-break markers (`role="doc-pagebreak"`, `epub:type="pagebreak"`) where a page has them |
-| csv, tsv (go-fast-html) | one `sheet` | `Name` is the file name without its directory and extension (`a.csv` gives `a`); the rows are one `table` with `Loc.Range`, and each row's bytes in `Table.RowLocs` |
-| ipynb (go-fast-html) | one `body` | Markdown cells read as Markdown; code cells are `code` blocks with the notebook's language; each output follows its cell with `Attrs["output"]`; `Loc.Anchor` is the cell id |
-| json, yaml (go-fast-html) | one `body` | The text as written, in `code` blocks whose language is the format, one per member of the top-level value (its path in `Loc.Anchor`, its bytes in `Loc`); runs of records are tables with each row's bytes and path; a block per YAML document; text that does not parse is one `code` block |
-| xml (go-fast-xml) | one `body`; a profile may start more parts, `body` or `chapter` | A schema with a profile (26 built in, or one the caller loads) is read as headings, lists, tables, notes and metadata, `native`; any other XML is read generically, a `paragraph` per element that holds text, `inferred`, with the element path in `Loc.Element`. `Loc.Offset`/`Length` are bytes of the file on every block, `Table.RowLocs` gives them per row, and `Loc.Anchor` is the id the profile names. The `feed` profile hands an item's HTML, `newsml-g2` an item's XHTML body, `boamp` a notice's HTML page, and the invoice and XLIFF profiles their base64 attachments, to `Options.ExtractChild`: HTML as `text/html` or `application/xhtml+xml`, an attachment under its own media type |
-| epub (go-fast-html) | `chapter` | One per spine item; nav becomes `Outline`; `Loc.PageLabel` is the printed page a block is on, from the book's page list (EPUB 3 `page-list`, else EPUB 2 `pageList`) and its page-break markers (`epub:type="pagebreak"`, `role="doc-pagebreak"`), only where the book labels the page |
-| eml, msg, mbox, tnef (go-fast-email) | `message` | One part per message. Every block of a message has `Loc.Anchor` = its Message-ID without the angle brackets (from the header, or an Outlook message's or TNEF stream's `PR_INTERNET_MESSAGE_ID`), which names the message wherever it is kept; a calendar's blocks have the component's UID. For a single message every header is in `Metadata.Extra`; in a mailbox the headers a mail program does not show are a `note` of type `headers`. Attachments in `Children` |
-
-go-fast-ooxml reads the macro and template variants of docx, xlsx and pptx, binary workbooks (`.xlsb`), and any of these saved as one XML file (Flat OPC, with `Metadata.Extra["packaging"]` `flat_opc`), under those three format names; and Office 2003's XML formats under the names wordml (Word's XML Document) and spreadsheetml (Excel's XML Spreadsheet). It reads Visio 2013 and later under the format name vsdx: drawings, templates and stencils, with and without macros, which `Source.MIME` tells apart; a stencil's masters are parts after its pages. go-fast-msbin reads the templates and shows of the three binary formats, the workbooks of Excel 5 and 95 and the documents of Word 6 and 95, under the names doc, xls and ppt. go-fast-xml chooses a profile by the document's root element and names it in `Metadata.Extra["xml.profile"]`; its README lists the built-in profiles (Akoma Ntoso, BOAMP, Canadian federal laws, HL7 CDA, Cross Industry Invoice, CLML, DILA case law, DITA, DocBook, EU eForms, web feeds: RSS and Atom, Formex, JATS, Légifrance, NewsML-G2, NITF, patents, PubMed, S1000D, Service-Public, TED, TEI, TMX, UBL invoices, XLIFF 1.x and 2.x). Each library's README gives the details. go-fast-pdf's MIGRATION.md maps its API before the shared model to this one.
-
-## Example output
+A document as JSON:
 
 ```json
 {
   "schema_version": "0.5",
   "source": {"format": "pdf", "name": "report.pdf"},
-  "metadata": {"title": "Q3 Report", "authors": ["A. Writer"]},
-  "outline": [{"title": "Q3 Report", "level": 1, "part": 1, "y": 72}],
-  "parts": [
-    {
-      "kind": "page", "number": 1, "width": 612, "height": 792,
-      "blocks": [
-        {"kind": "heading", "level": 1, "text": "Q3 Report",
-         "loc": {"bbox": {"x0": 72, "y0": 72, "x1": 300, "y1": 96}}},
-        {"kind": "paragraph", "origin": "inferred", "text": "Revenue grew in every region."},
-        {"kind": "table", "origin": "inferred", "table": {"header_rows": 1,
-         "rows": [["Region", "Rev"], ["EMEA", "1.2M"]]}}
-      ]
-    },
-    {
-      "kind": "page", "number": 2, "width": 612, "height": 792,
-      "blocks": [
-        {"kind": "image", "loc": {"bbox": {"x0": 0, "y0": 0, "x1": 612, "y1": 792}},
-         "image": {"id": "obj-14", "mime": "image/jpeg", "width": 2550, "height": 3300}}
-      ],
-      "warnings": [{"code": "part.image_only", "severity": "warning", "message": "1 image, no text operators"}]
-    }
-  ],
-  "warnings": [{"code": "input.repaired", "severity": "info", "message": "xref rebuilt"}]
+  "metadata": {"title": "Q3 Report"},
+  "parts": [{
+    "kind": "page", "number": 1, "width": 612, "height": 792,
+    "blocks": [
+      {"kind": "heading", "level": 1, "text": "Q3 Report",
+       "loc": {"bbox": {"x0": 72, "y0": 72, "x1": 300, "y1": 96}}},
+      {"kind": "paragraph", "origin": "inferred", "text": "Revenue grew in every region."}
+    ]
+  }]
 }
 ```
 
-## Deferred
+## What to know first
 
-- **Streaming.** A document is read a part at a time through a library's `File` ([Reading a document a part at a time](#reading-a-document-a-part-at-a-time)) and written a part at a time through a `PartWriter` ([Writing a document a part at a time](#writing-a-document-a-part-at-a-time)). The parts a `File` gives are final, the same as those of the whole document: go-fast-pdf compares each page with those around it before it hands it out. There is no shared interface for the reading side (a `Sink` or a `File` in core): the libraries' `File`s differ as that section says. The JSON a `JSONWriter` writes is the document's own; a serialized form with one header line, one line per part and one trailer line, for non-Go consumers, is not defined.
-- **Numeric confidence.** Only if measurements from the PDF layout work show that a score would be meaningful.
+- **A document has parts, and a part has blocks.** A part is the format's natural unit: a page, a slide, a sheet, a chapter, a message, or one body. Files inside a file are in `Children`, each a document of its own. See [The model](docs/model.md).
+- **Every block says where it comes from.** `Loc` holds a box on the page, a range of cells, a range of bytes or a name in the source. `Origin` says whether the file declares the structure or the library deduced it.
+- **Damage is a warning, not an error.** A file that can be read in part gives that part and says what is missing, in `Warnings`. An error means that nothing could be read. See [Warnings](docs/warnings.md).
+- **What a file hides is given, and marked.** Content the file declares not shown, or drawn with no ink, carries `Display`, and can be left out when the document is written. The libraries do not judge what is visible or safe. See [What the file declares](docs/display.md).
+- **Nothing is run and nothing is fetched.** Macros and scripts are reported, addresses are text.
+- **Everything is bounded.** `Options.Limits` bounds what a file may decompress to and how much text it may become. Set `MaxTextBytes` yourself where strangers send the files. See [Limits](docs/limits.md) and [SECURITY.md](SECURITY.md).
+- **The libraries do not split text for you.** A block is as long as the source makes it; cutting it for an embedding model is the job of the program that does so.
+- **No OCR.** A scanned page gives its image and what text the file holds.
+
+## Documentation
+
+For programs that read documents:
+
+- [The model](docs/model.md): parts, blocks, places, notes, and how the schema changes
+- [What an extractor gives](docs/output.md): the rules for text, and JSON, Markdown and HTML
+- [Images](docs/images.md): pictures as the document shows them, and their data
+- [Warnings](docs/warnings.md): every code and what it means
+- [What the file declares](docs/display.md): hidden content and text with no ink
+- [How each format maps](docs/formats.md) to parts and blocks
+- [The extractor interface](docs/extractor.md): options, errors, passwords, embedded documents, large documents a part at a time
+- [Limits](docs/limits.md): what bounds memory
+
+For those who write a library or a command:
+
+- [Series conventions](docs/conventions.md): naming, dependencies, what a library may and may not do
+- [Commands](docs/commands.md): the flags and helpers every command shares
+- [Shared readers](docs/readers.md): character sets, zip and compound files, fonts, formulas, pictures and more
+- [The XML scanner](docs/xml-scanner.md)
+
+The documentation of each function is on [pkg.go.dev](https://pkg.go.dev/github.com/go-fast-docs/go-fast-core).
+
+## Status
+
+Schema version 0.5: the `schema_version` in every document, which changes only when a field is removed or its meaning changes ([Schema evolution](docs/model.md#schema-evolution)). The module is before v1.0, and a minor version may change the Go API. Every change is in [CHANGELOG.md](CHANGELOG.md), and those not yet released are in [`changelog.d`](changelog.d).
+
+The licence is in [LICENSE](LICENSE); the data taken from other works is listed in [NOTICE](NOTICE).

@@ -71,7 +71,7 @@ type Block struct {
 	// the second half of a paragraph split by a page break, a table that
 	// goes on over the next page, or a piece a caller asked for (a sheet
 	// read in bands of rows). Nothing is split by size: go-fast is not a
-	// chunker (README, Series conventions), so a block never continues one
+	// chunker (docs/conventions.md), so a block never continues one
 	// of its own part, which Validate checks. A continued table has the
 	// columns of the table it continues; its HeaderRows count only header
 	// rows it repeats.
@@ -536,7 +536,7 @@ type Span struct {
 // Part 3 §9.1.5; spreadsheets keep the values of cells a merge covers).
 //
 // A table is one block however large: it is never split by size or count
-// (README, Series conventions). Its place in the source is Loc.Range or
+// (docs/conventions.md). Its place in the source is Loc.Range or
 // Loc.Offset, each row's in RowLocs and each column's in ColLocs where
 // the format has them.
 type Table struct {

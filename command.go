@@ -12,8 +12,8 @@ import (
 // ReadByGofast ends the message of an embedded file a library's command
 // does not read: the umbrella command reads every format of the series.
 // A library's command reads its own formats, and those of the extractors
-// it imports one way; routing between formats is gofast's (README,
-// Dependencies).
+// it imports one way; routing between formats is gofast's
+// (docs/conventions.md, Dependencies).
 const ReadByGofast = "the command gofast of github.com/go-fast-docs/go-fast reads embedded files of every go-fast format"
 
 // PointToGofast returns child with the message of every embedded file it
