@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate gb18030-2.txt, the two-byte table of GB18030 (and of the
 Encoding Standard's gb18030 decoder), from the WHATWG Encoding Standard's
 index-gb18030.txt (https://encoding.spec.whatwg.org/index-gb18030.txt).

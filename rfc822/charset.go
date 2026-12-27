@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // How a message's text in a declared character set becomes UTF-8: mail's
 // policy over go-fast-core's charset, which does the decoding. Moved here
 // from go-fast-email's internal/charset.

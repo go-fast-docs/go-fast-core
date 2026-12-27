@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package langid names the language of a Windows language identifier as
 // a language tag: "fr-FR" for 0x040C (1036), "en-US" for 0x0409 (1033).
 // The binary Office formats and RTF state the language of text as such

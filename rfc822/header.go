@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package rfc822 reads the parts of an Internet message (RFC 5322) and of
 // MIME (RFC 2045 to 2049, 2231): the header section, encoded words, the
 // parameters of a header, the parts of a multipart body, and the transfer

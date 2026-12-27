@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package order puts the shapes of a drawn page (a slide, a notes page, a
 // Visio page) into the order a reader takes them in: from the top down,
 // and from left to right among those that start beside each other.

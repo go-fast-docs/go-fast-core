@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Copied from go-fast-rtf internal/codepage/gen/gen_dbcs.py at commit b756076.
 """Writes the double-byte code page tables for go-fast-rtf.
 

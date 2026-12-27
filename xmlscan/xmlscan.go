@@ -1,7 +1,9 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // The XML scanner of the go-fast libraries, merged from three copies:
 // go-fast-ooxml's internal/xmlscan (the original), go-fast-odf's copy of
-// it, and go-fast-xml's, which extended it for XML in general
-// (Copyright 2025-2026 Andrew O'Shei; see LICENSE).
+// it, and go-fast-xml's, which extended it for XML in general.
 
 // Package xmlscan is a streaming pull tokenizer for XML.
 //

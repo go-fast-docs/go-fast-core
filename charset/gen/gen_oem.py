@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate oem.go: the OEM (DOS) code pages 437 and 850, from the
 Unicode Consortium's mapping files MAPPINGS/VENDORS/MICSFT/PC/CP437.TXT
 and CP850.TXT (https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/PC/).

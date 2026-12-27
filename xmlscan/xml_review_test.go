@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 package xmlscan
 
 // Tests of what a review of the scanner found, by number.

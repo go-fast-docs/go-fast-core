@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package numbering counts the labels of Word's numbered lists: the
 // definitions of their levels (start, format, label template, restart,
 // legal numbering), the instances that use a definition with overrides,

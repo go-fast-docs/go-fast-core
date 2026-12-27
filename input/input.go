@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package input keeps the error of the reader a library was handed, so
 // that a file that could not be read is not taken for a damaged one.
 //

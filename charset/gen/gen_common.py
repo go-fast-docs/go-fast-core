@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate common.go: the most frequent Chinese characters, in their
 Simplified and Traditional forms, as a bitmap over U+4E00 to U+9FFF, for
 the encoding detector (detect.go).

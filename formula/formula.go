@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package formula holds what the libraries that read the compiled
 // formulas of Excel workbooks share: go-fast-msbin (.xls, [MS-XLS]
 // 2.5.198) and go-fast-ooxml (the binary parts of an .xlsb file,

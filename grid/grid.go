@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package grid turns the cells of a sheet into table blocks, for
 // go-fast-ooxml (.xlsx, .xlsb) and go-fast-msbin (.xls), so that a
 // workbook saved in either format gives the same tables.

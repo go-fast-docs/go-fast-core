@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package fieldcode reads the instruction of a Word field as far as the
 // go-fast libraries need it: the field's type, and whether the field
 // refers to something outside the document or runs something.

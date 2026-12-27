@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ziprecover opens a zip archive, and one cut short in transit
 // whose directory is lost, the same way for every go-fast library.
 //

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate the tables for GB18030's four-byte ranges, EUC-JP and
 ISO-2022-JP. GB18030's two-byte table is made by gen_gb18030.py, from the
 Encoding Standard's index: Python's codec, from which it was made here

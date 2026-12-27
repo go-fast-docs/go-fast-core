@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package limittest tests that an extractor's limits hold its memory: a
 // small file that stands for far more (a compressed member of gigabytes,
 // one string that a million cells refer to, entities that expand each

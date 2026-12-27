@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package vbatest builds VBA projects for tests ([MS-OVBA]): compressed
 // containers and the streams of a project, in a compound file. It is
 // go-fast-msbin's test builder, moved here with the reader so that every

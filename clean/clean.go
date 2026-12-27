@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // From go-fast-odf's internal/clean, itself go-fast-ooxml's with two fixes
 // (a cut never splits a character; the cut flag counts only what is not
 // white space), shared by every library since go-fast-core v0.1.12.

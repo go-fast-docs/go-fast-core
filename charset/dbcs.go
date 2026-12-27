@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Copied from go-fast-rtf internal/codepage/dbcs.go at commit b756076,
 // with cp932.txt, cp936.txt, cp949.txt, cp950.txt and gen/gen_dbcs.py;
 // see NOTICE.

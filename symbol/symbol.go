@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package symbol translates the characters of symbol fonts to Unicode.
 //
 // In a symbol font a character is a code, not a letter: "J" in Wingdings

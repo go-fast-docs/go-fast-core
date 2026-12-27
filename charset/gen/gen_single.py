@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate singlebyte.go: the single-byte encodings of the WHATWG
 Encoding Standard that tables.go does not have, from the standard's index
 files (https://encoding.spec.whatwg.org/index-NAME.txt), with their

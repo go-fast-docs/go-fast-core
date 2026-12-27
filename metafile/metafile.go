@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package metafile reads what a drawing of Windows holds besides lines: the
 // Windows Metafile Format (WMF) and the Enhanced Metafile Format (EMF), as
 // [MS-WMF], [MS-EMF] and [MS-EMFPLUS] of Microsoft describe them.

@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // From go-fast-odf internal/xmlscan, itself from go-fast-ooxml's, with
 // the cases of a document type declaration that declares nothing.
 

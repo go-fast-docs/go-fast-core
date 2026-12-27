@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package headercode reads the code in which Excel writes a sheet's page
 // headers and footers: the same code in a .xlsx sheet's headerFooter
 // elements (ECMA-376 Part 1, oddHeader, oddFooter and the others) and in

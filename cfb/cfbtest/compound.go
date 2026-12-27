@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cfbtest builds compound files for tests, so that each behaviour
 // of a reader of them has a small file with exactly known content. It was
 // go-fast-msbin's test harness.
