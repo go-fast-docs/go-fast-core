@@ -188,9 +188,9 @@ const (
 	// RuleEndTag: an end tag that holds more than its name and white
 	// space.
 	RuleEndTag
-	// RuleTextOutside: text other than white space (its references
-	// read), a CDATA section or a reference before or after the root
-	// element. Text is counted once for each run of it between two
+	// RuleTextOutside: text other than white space, a CDATA section or
+	// a reference, one to white space too (&#32;), before or after the
+	// root element. Text is counted once for each run of it between two
 	// pieces of markup, a CDATA section once for each section. Markup
 	// the end of the input cuts short, kept as text, is not counted.
 	RuleTextOutside

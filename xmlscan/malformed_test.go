@@ -50,6 +50,8 @@ var malformedCases = []struct {
 		`<a@0> </a> "xwy"`, map[Rule]int{RuleTextOutside: 4}},
 	{"white space outside the root", " \n<a/>\t ", Options{},
 		`" \n" <a@0> </a> "\t "`, nil},
+	{"references to white space outside the root", "&#32;<a/>&#xd;\n&#10;<!-- c -->&#9;", Options{},
+		`" " <a@0> </a> "\r\n\n\t"`, map[Rule]int{RuleTextOutside: 3}},
 	{"second roots", `<a/><b>x</b><c/>`, Options{},
 		`<a@0> </a> <b@0> "x" </b> <c@0> </c>`, map[Rule]int{RuleSecondRoot: 2}},
 	{"no element", ` <!-- c --> `, Options{},

@@ -189,6 +189,7 @@ var endCases = []struct {
 	{"entity name too long", Options{}, "<r>&" + strings.Repeat("a", MaxEntityName+1), map[Rule]int{RuleAmpersand: 1},
 		"<r>&" + strings.Repeat("a", MaxEntityName+1) + ";</r>", map[Rule]int{RuleAmpersand: 1}},
 	{"entity name with resolver", Options{Resolve: func([]byte) ([]byte, Resolution) { return nil, Keep }}, `<r>&e`, nil, `<r>&e </r>`, map[Rule]int{RuleAmpersand: 1}},
+	{"reference to white space outside the root", Options{}, `<r/>&`, map[Rule]int{RuleTextOutside: 1}, `<r/>&#xd;`, map[Rule]int{RuleTextOutside: 1}},
 	{"reference outside the root", Options{}, `<r/>&#1`, map[Rule]int{RuleTextOutside: 1}, `<r/>&#1 `, map[Rule]int{RuleTextOutside: 1, RuleCharRef: 1}},
 	{"control character", Options{}, "<r>x\x01", map[Rule]int{RuleChar: 1}, "<r>x\x01</r>", map[Rule]int{RuleChar: 1}},
 	{"non-character cut in its bytes", Options{}, "<r>x\xEF\xBF", nil, "<r>x\xEF\xBF\xBF</r>", map[Rule]int{RuleChar: 1}},
