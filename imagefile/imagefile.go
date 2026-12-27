@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package imagefile saves the pictures of documents to files, for the
 // commands of the series and for programs that write documents as they do.
 //

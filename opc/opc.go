@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package opc reads the container of the formats built on the Open
 // Packaging Conventions (ECMA-376 Part 2): a zip archive holding parts, a
 // table of their content types, and relationship parts that link them.

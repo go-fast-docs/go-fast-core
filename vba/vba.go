@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package vba reads the source code of a VBA project: the modules of
 // macros an Office file carries in a storage of its compound file (a
 // presentation, in a compound file of its own within its stream). It is written from the format's published description,

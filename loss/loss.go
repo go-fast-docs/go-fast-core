@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package loss counts what the reading of a document left out, cut or
 // changed, and puts it in the words of a warning: the content past a
 // library's own fixed bounds (Cap, Lost), what cleaning did to text

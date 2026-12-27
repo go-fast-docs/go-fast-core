@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cfb reads compound files, the container of the legacy Office
 // formats, and writes them.
 //

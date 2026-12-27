@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Makes the pictures of TestAgainstPillow and what Pillow reads in them.
 
 Each picture is a file of 23 by 17 pixels, and beside it its pixels as

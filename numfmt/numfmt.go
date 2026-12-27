@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package numfmt renders a spreadsheet cell's value the way the cell shows
 // it: through its number format.
 //

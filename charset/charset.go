@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package charset decodes text in the character encodings documents use
 // to UTF-8. It is the one decoder of the go-fast libraries: HTML and XML
 // documents, mail, RTF and the binary and XML Office formats all decode

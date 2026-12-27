@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate tables.go: what each code of the symbol fonts is in Unicode.
 
   python3 symbol/generate.py     # needs curl and pdftotext (poppler)

@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // GB18030 and EUC-JP, decoded a character at a time as the WHATWG
 // Encoding Standard's decoders do. The two-byte table of GB18030,
 // gb18030-2.txt, is the standard's index-gb18030, made by

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Write testdata/detect/: short texts in many languages, each encoded in
 the code pages its language is written in, for TestDetect.
 

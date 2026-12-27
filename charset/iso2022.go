@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // ISO-2022-JP, decoded as the WHATWG Encoding Standard's decoder does,
 // from go-fast-email's decoder (internal/charset/cjk.go at v0.3.0), a
 // character at a time so that the map back to the source works as for

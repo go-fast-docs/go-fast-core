@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate big5-hkscs.txt: the Big5 code points code page 950 lacks.
 
 Usage: python3 charset/gen/gen_big5_hkscs.py charset

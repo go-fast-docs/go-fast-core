@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package oleobject reads what an embedded OLE object holds, so that the
 // file in it can be handed to a child extractor.
 //

@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package mathtext writes the arguments of an equation in one line of
 // text, in the linear format of UnicodeMath, for the libraries that read
 // equations: go-fast-ooxml (OMML) and go-fast-msbin (MTEF, the format of

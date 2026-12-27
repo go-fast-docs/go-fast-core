@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package envelope says what protects an encrypted package: the compound
 // file that an encrypted Office document is stored in ([MS-OFFCRYPTO]),
 // and that an XPS document under rights management is stored in too. It

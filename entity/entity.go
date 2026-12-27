@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package entity resolves HTML character references: the named references
 // of the WHATWG HTML standard (section 13.5, embedded from entities.txt)
 // and the numeric ones with the standard's replacement rules. Moved here

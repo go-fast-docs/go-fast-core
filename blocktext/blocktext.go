@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package blocktext builds the text of a block from the pieces a reader
 // finds, with its spans, in one place for every library.
 //

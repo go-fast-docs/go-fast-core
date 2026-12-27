@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 package langid
 
 // The tables go-fast-msbin and go-fast-rtf had of their own, copied as

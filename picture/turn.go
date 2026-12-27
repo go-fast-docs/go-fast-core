@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package picture makes the data of a picture the picture as its document
 // shows it: turned and mirrored, with what the document crops stated
 // and not done.

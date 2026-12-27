@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package label writes the labels a reader sees in front of list items
 // and on pages: bullets, and numbers as letters and Roman numerals, and
 // reads Roman numerals back. Moved here from go-fast-ooxml and

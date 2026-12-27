@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package inflate decompresses deflate streams (RFC 1951) held in
 // memory: raw, as zip members are; in zlib's wrapping (RFC 1950), as PDF
 // streams are; and in gzip's (RFC 1952), a piece at a time (GzipReader).
