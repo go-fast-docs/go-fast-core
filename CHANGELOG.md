@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.0 (2026-12-27)
+
+- **`KindOfStyle` reads the style Caption as `KindCaption`.** Word's built-in caption style, and LibreOffice's, declared nothing to it, so a caption was given as a paragraph. A library that does not know the kind from it gives the paragraph as before.
+  - New cases in `TestKindOfStyle`; they failed before the change.
+- **The README is short, and what it said in detail is in `docs`**, in a file for each subject: the model, warnings, limits, commands, the shared readers and so on. The text there is as it was.
+
 ## v0.16.0 (2026-12-27)
 
 - **Functions no library uses are removed:** `WithTextBudget` and `DefaultMaxTextBytes`, both deprecated (use `WithTextBudgetFor` and `Limits.TextLimit`), `AppendSpan`, and `clean.StringMap` (use `clean.StringMapCounts`).
