@@ -16,6 +16,7 @@ import (
 //	-part-markers               PartMarkers
 //	-loc-markers                LocMarkers
 //	-exclude-display[=reasons]  ExcludeDisplay
+//	-exclude-notes[=kinds]      ExcludeNotes, ExcludeNoteKinds
 //	-emphasis[=false]           NoEmphasis (default true)
 //	-children[=false|separate]  Children (default true), Separate
 //	-fragment                   Fragment
@@ -30,13 +31,14 @@ type RenderFlags struct {
 	emphasis    bool
 	fragment    bool
 	children    childrenFlag
-	stored      storedFlag
+	stored      kindsFlag
 	exclude     displayFlag
+	notes       kindsFlag
 }
 
 // AddRenderFlags defines the shared render flags on fs and returns them.
 func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
-	f := &RenderFlags{fs: fs}
+	f := &RenderFlags{fs: fs, stored: kindsFlag{names: storedKindNames}, notes: kindsFlag{names: noteTypeNames}}
 	fs.BoolVar(&f.furniture, "furniture", false,
 		"in Markdown, HTML and text, include running headers and footers")
 	fs.Var(&f.stored, "stored",
@@ -47,6 +49,8 @@ func AddRenderFlags(fs *flag.FlagSet) *RenderFlags {
 		"in Markdown, HTML and text, put a line before each block saying where it is in the source (its part, then page, page label, box, cell range, member, byte offset and length, characters, anchor, as the JSON's loc gives them), so that a chunk keeps its citation; in HTML these are data attributes of the block's element")
 	fs.Var(&f.exclude, "exclude-display",
 		"in Markdown, HTML and text, leave out what the file declares not displayed: all of it, or with =reasons only those reasons ("+strings.Join(displayNames[:], ", ")+"); JSON always has everything")
+	fs.Var(&f.notes, "exclude-notes",
+		"in Markdown, HTML and text, leave out the notes: comments, text removed by tracked changes, speaker's notes and the rest, or with =kinds only those kinds (such as comment, deletion, speaker); footnotes stay, and JSON always has everything")
 	fs.BoolVar(&f.emphasis, "emphasis", true,
 		"in Markdown and HTML, write what is bold, italic, struck out, code, superscript or subscript as such, and in Markdown escape the characters of the text that would be read as markup within a line; -emphasis=false leaves both out and keeps the links")
 	fs.BoolVar(&f.fragment, "fragment", false,
@@ -122,6 +126,8 @@ func (f *RenderFlags) Apply(o *RenderOptions) {
 	o.Fragment = f.fragment
 	o.NoEmphasis = !f.emphasis || given && !spans
 	o.ExcludeDisplay = f.exclude.reasons
+	o.ExcludeNotes = f.notes.all
+	o.ExcludeNoteKinds = slices.Clone(f.notes.kinds)
 	o.Children = f.children.on && !f.children.separate
 }
 
@@ -130,16 +136,18 @@ func splitNames(v string) []string {
 	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == '+' })
 }
 
-// storedFlag is -stored: given alone, =true or =all it stands for every
-// kind of stored data, and with =k1,k2 (or k1+k2) for the kinds named.
-type storedFlag struct {
+// kindsFlag is -stored or -exclude-notes: given alone, =true or =all it
+// stands for every kind of stored data or of note, and with =k1,k2 (or
+// k1+k2) for the kinds named, which are among names.
+type kindsFlag struct {
 	all   bool
 	kinds []string
+	names []string
 }
 
-func (s *storedFlag) IsBoolFlag() bool { return true }
+func (s *kindsFlag) IsBoolFlag() bool { return true }
 
-func (s *storedFlag) String() string {
+func (s *kindsFlag) String() string {
 	if s == nil {
 		return ""
 	}
@@ -149,7 +157,7 @@ func (s *storedFlag) String() string {
 	return strings.Join(s.kinds, ",")
 }
 
-func (s *storedFlag) Set(v string) error {
+func (s *kindsFlag) Set(v string) error {
 	switch v {
 	case "true", "all":
 		s.all, s.kinds = true, nil
@@ -160,13 +168,13 @@ func (s *storedFlag) Set(v string) error {
 	}
 	var kinds []string
 	for _, k := range splitNames(v) {
-		if !slices.Contains(storedKindNames, k) {
-			return fmt.Errorf("unknown kind %q; the kinds are %s", k, strings.Join(storedKindNames, ", "))
+		if !slices.Contains(s.names, k) {
+			return fmt.Errorf("unknown kind %q; the kinds are %s", k, strings.Join(s.names, ", "))
 		}
 		kinds = append(kinds, k)
 	}
 	if len(kinds) == 0 {
-		return fmt.Errorf("no kind in %q; the kinds are %s", v, strings.Join(storedKindNames, ", "))
+		return fmt.Errorf("no kind in %q; the kinds are %s", v, strings.Join(s.names, ", "))
 	}
 	s.all, s.kinds = false, kinds
 	return nil

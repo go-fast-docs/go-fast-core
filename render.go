@@ -51,6 +51,16 @@ type RenderOptions struct {
 	// DisplayNoInk also leaves out the searchable text layer of scanned
 	// PDF pages, which would then render empty.
 	ExcludeDisplay Display
+	// ExcludeNotes leaves out the notes (KindNote): comments, text removed
+	// by tracked changes, the speaker's notes of slides and the other kinds
+	// that Attrs[AttrNoteType] names. The default is to include them. What
+	// is stored data is not concerned: Stored and StoredKinds decide it.
+	// Footnotes are no notes of this kind.
+	ExcludeNotes bool
+	// ExcludeNoteKinds leaves out only the notes of the kinds named (values
+	// of Attrs[AttrNoteType], such as NoteComment or NoteDeletion).
+	// ExcludeNotes leaves out every kind, whatever ExcludeNoteKinds says.
+	ExcludeNoteKinds []string
 	// NoEmphasis leaves the styles of Spans out of Markdown (bold, italic,
 	// strike, code, super- and subscript), and the characters of the text
 	// that Markdown may read as markup within a line unescaped. Links are
@@ -108,8 +118,9 @@ func (d *Document) Text() string {
 // strike and code are written as **, *, ~~ and backticks, and super- and
 // subscript as <sup> and <sub>; bold, italic and strike are <strong>,
 // <em> and <del> where a mark would not be read as one. Underlining has
-// no Markdown and is not written. RenderOptions.NoEmphasis leaves the
-// styles out.
+// no Markdown and is not written. The text of a note of type NoteDeletion,
+// which a tracked change removed, is struck out as a whole, with spans and
+// without. RenderOptions.NoEmphasis leaves the styles out, this one too.
 //
 // A picture is written as ![alt](address) where it has an address
 // (Image.Address), and otherwise as the comment "<!-- image -->", with its
@@ -326,6 +337,12 @@ func (r *Renderer) storedWanted(kind string) bool {
 	return r.opts.Stored || kind != "" && slices.Contains(r.opts.StoredKinds, kind)
 }
 
+// noteExcluded reports whether the options leave out the notes of the
+// given kind ("" for a note that names none).
+func (r *Renderer) noteExcluded(kind string) bool {
+	return r.opts.ExcludeNotes || kind != "" && slices.Contains(r.opts.ExcludeNoteKinds, kind)
+}
+
 func (r *Renderer) finish() error {
 	r.begin()
 	r.flushHeld()
@@ -454,6 +471,8 @@ func (r *Renderer) skip(b *Block) bool {
 	switch {
 	case (b.Attrs[AttrStored] != "" || r.inStored) && !r.storedWanted(b.Attrs[AttrStored]):
 		return true
+	case b.Kind == KindNote && b.Attrs[AttrStored] == "" && !r.inStored && r.noteExcluded(b.Attrs[AttrNoteType]):
+		return true
 	case b.Kind.Furniture() && !r.opts.Furniture:
 		return true
 	case b.Kind == KindTable:
@@ -502,7 +521,7 @@ func (r *Renderer) block(b *Block) {
 		if r.opts.NoEmphasis {
 			r.linked, _ = linkedText(b, r.opts.ExcludeDisplay)
 		} else if b.Kind != KindTable {
-			r.linked, _ = inlineMarkdown(b, r.opts.ExcludeDisplay)
+			r.linked, _ = inlineMarkdown(struckOut(b), r.opts.ExcludeDisplay)
 		}
 	}
 	if exclude := r.opts.ExcludeDisplay; b.Display&exclude != 0 {
@@ -573,6 +592,18 @@ func (r *Renderer) block(b *Block) {
 	if table {
 		r.cols = len(b.Table.Rows[0])
 	}
+}
+
+// struckOut returns b, or where it is the text that a tracked change
+// removed, a copy of it with a span that strikes all of it out: a reader of
+// the Markdown would take it for text of the document otherwise.
+func struckOut(b *Block) *Block {
+	if b.Kind != KindNote || b.Attrs[AttrNoteType] != NoteDeletion || b.Text == "" {
+		return b
+	}
+	c := *b
+	c.Spans = append([]Span{{End: len(b.Text), Style: StyleStrike}}, b.Spans...)
+	return &c
 }
 
 // heldBlock is a footnote held back, and the part it stands in, without
