@@ -13,6 +13,8 @@ func TestKindOfStyle(t *testing.T) {
 		"Intense Quote":        {Kind: KindQuote, Level: 1},
 		"Quotations":           {Kind: KindQuote, Level: 1},
 		"Block Text":           {Kind: KindQuote, Level: 1},
+		"caption":              {Kind: KindCaption},
+		"Caption":              {Kind: KindCaption},
 		"Preformatted_20_Text": {Kind: KindCode},
 		"HTML Preformatted":    {Kind: KindCode},
 		"Plain Text":           {Kind: KindCode},
@@ -32,6 +34,7 @@ func TestKindOfStyle(t *testing.T) {
 		"Quote_2":              {},
 		"List Bullet":          {},
 		"Title_x":              {},
+		"Caption 2":            {},
 	} {
 		got, ok := KindOfStyle(name)
 		if got != want || ok != (want.Kind != 0) {

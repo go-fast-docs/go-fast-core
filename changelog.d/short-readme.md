@@ -1,1 +1,0 @@
-- **The README is short, and what it said in detail is in `docs`**, in a file for each subject: the model, warnings, limits, commands, the shared readers and so on. The text there is as it was.

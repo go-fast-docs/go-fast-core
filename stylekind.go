@@ -18,7 +18,8 @@ const (
 // StyleKind is what the name of a paragraph style declares, as
 // KindOfStyle reads it.
 type StyleKind struct {
-	// Kind is KindHeading, KindQuote, KindCode or KindThematicBreak.
+	// Kind is KindHeading, KindQuote, KindCaption, KindCode or
+	// KindThematicBreak.
 	Kind Kind
 	// Level is a heading's level as the name gives it, 1 to 10 (Title 1,
 	// Subtitle 2, "heading 3" 3): a caller clamps one deeper than 6 and
@@ -41,6 +42,7 @@ type StyleKind struct {
 //	Subtitle                                      heading 2, Attrs["style"] "subtitle"
 //	Heading 1 to Heading 10                       heading of that level
 //	Quote, Intense Quote, Quotations, Block Text  quote
+//	Caption                                       caption
 //	Preformatted Text, HTML Preformatted,         code
 //	Plain Text, Source Code, Code, Macro Text
 //	Horizontal Line                               thematic break
@@ -56,6 +58,8 @@ func KindOfStyle(name string) (StyleKind, bool) {
 		return StyleKind{Kind: KindHeading, Level: 2, Style: StyleSubtitle}, true
 	case "quote", "intense quote", "quotations", "block text":
 		return StyleKind{Kind: KindQuote, Level: 1}, true
+	case "caption":
+		return StyleKind{Kind: KindCaption}, true
 	case "preformatted text", "html preformatted", "plain text", "source code", "code", "macro text":
 		return StyleKind{Kind: KindCode}, true
 	case "horizontal line":
