@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.18.0 (2026-12-27)
+
+- **Text that a tracked change removed is struck out in Markdown: `~~March~~`.** It was written as an ordinary paragraph, so that a document converted for the web showed what its author had deleted as if it were text of the document. HTML had it in `<del>` already. Plain text has no way to say it. `-emphasis=false` leaves the marks out, as it does all others. **The Markdown of documents with tracked changes changes.**
+- **New `RenderOptions.ExcludeNotes` and `ExcludeNoteKinds`, and the shared flag `-exclude-notes[=kinds]`**: Markdown, HTML and text without notes, or without those of the kinds named, as in `-exclude-notes=comment,deletion`. Every command that uses `AddRenderFlags` has the flag. Footnotes stay, stored data is decided by `-stored` as before, and the JSON has everything. `NoteKindNames` gives the kinds.
+  - New `TestExcludeNotes`, `TestMarkdownDeletion` and `TestExcludeNotesFlag`.
+  - Over 11,583 files of every format the Markdown of 336 is another, in these marks alone; the HTML and the text of all are the same.
+
 ## v0.17.0 (2026-12-27)
 
 - **`KindOfStyle` reads the style Caption as `KindCaption`.** Word's built-in caption style, and LibreOffice's, declared nothing to it, so a caption was given as a paragraph. A library that does not know the kind from it gives the paragraph as before.

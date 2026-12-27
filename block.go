@@ -407,6 +407,11 @@ var noteTypeNames = []string{
 	NotePictureText,
 }
 
+// NoteKindNames returns every value of Attrs[AttrNoteType], for a command
+// that takes kinds by name (RenderOptions.ExcludeNoteKinds). The slice is
+// the caller's.
+func NoteKindNames() []string { return slices.Clone(noteTypeNames) }
+
 // Location pins a block to its place in the source so that a retrieval hit
 // can be cited and shown in context. Every field is optional; the part a
 // block belongs to is given by its position in Document.Parts.

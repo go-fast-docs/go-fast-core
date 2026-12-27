@@ -66,7 +66,7 @@ func TestStoredOutsideParts(t *testing.T) {
 	}
 
 	// The flag -stored takes the kind by name.
-	var f storedFlag
+	f := kindsFlag{names: storedKindNames}
 	if err := f.Set("outside_parts"); err != nil || f.all || !slices.Equal(f.kinds, []string{StoredOutsideParts}) {
 		t.Errorf("-stored=outside_parts: %v, all %v, kinds %q", err, f.all, f.kinds)
 	}

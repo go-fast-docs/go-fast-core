@@ -55,7 +55,7 @@ A part may carry `Path`: where it stands in a file that is a package of members 
   | `type` | Meaning |
   |---|---|
   | `comment` | A reviewer's comment or annotation attached to the content |
-  | `deletion` | Text removed by a tracked change. The document's text is given as if the change were accepted; the removed text is kept here |
+  | `deletion` | Text removed by a tracked change. The document's text is given as if the change were accepted; the removed text is kept here. Markdown and HTML strike it out |
   | `speaker` | The speaker's notes of a slide |
   | `field` | The instruction of a field whose result is in the text (`HYPERLINK ...`, `MERGEFIELD Name`). It is never shown, but that is what a field is, not a declaration: no `Display` reason. It is stored data: always marked `stored=field_code`, so the renderers leave it out unless asked |
   | `attribute` | Text a markup element keeps in an attribute rather than in its content (`aria-label`, `title`, `placeholder`, an image map area's `alt`), at the element's place, with the attribute's name in `attribute`; and, with `ImagesNone`, an image's alternative text, where the image stood, with the format's own name for it in `attribute` (`Alt`, `alt`, `descr`, `svg:desc`, `Content-Description`). No `Display` reason of its own: it carries the reasons the file declares for the element the attribute is on, those a block of that element's content has (the `title` of an element the page declares hidden is not given as shown), and the note of an image's alternative text those its `image` block has when images are given |

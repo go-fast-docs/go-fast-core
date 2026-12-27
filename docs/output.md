@@ -85,7 +85,7 @@ text.encode("utf-8")[span["start"]:span["end"]].decode("utf-8")
 | In the document | In Markdown |
 |---|---|
 | `bold`, `italic`, both | `**…**`, `*…*`, `***…***` |
-| `strike` | `~~…~~` (GitHub Flavored Markdown) |
+| `strike`, and all the text of a note of type `deletion` | `~~…~~` (GitHub Flavored Markdown) |
 | `code` | backticks, one more in a row than the text has |
 | `super`, `sub` | `<sup>…</sup>`, `<sub>…</sub>`: without them 10² would read 102 |
 | `underline` | nothing: Markdown has none |

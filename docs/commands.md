@@ -2,7 +2,7 @@
 
 What the commands of the series share.
 
-Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]`, `-emphasis` (on by default), `-fragment` (HTML: one `<article>` in place of a page) and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
+Every command offers the same flags for `RenderOptions`, with the same names, values and meaning: `-furniture`, `-stored[=kinds]`, `-part-markers`, `-loc-markers`, `-exclude-display[=reasons]`, `-exclude-notes[=kinds]`, `-emphasis` (on by default), `-fragment` (HTML: one `<article>` in place of a page) and `-children` (on by default; `-children=separate` writes each embedded document as a document of its own, `Document.Separate`). A command defines them with `AddRenderFlags` and sets its options with `Apply`, so that the list of kinds and reasons, and the parsing, are core's:
 
 **Places in Markdown and text** (`RenderOptions.LocMarkers`, `-loc-markers`; for HTML, see [HTML](output.md#html)). Pipelines that chunk the rendered text rather than the JSON keep each block's citation: a line before each block that has a place gives its part and its `Loc`'s fields under their JSON names, `<!-- loc page 3 bbox=72,90,540,130 -->` in Markdown (a comment, not shown), `[loc body 1 path=word/footnotes.xml offset=20 length=8]` in text, and an e-book's page label so: `[loc chapter 2 page_label=xii offset=120 length=310]`. `offset` is written whenever `length` is, 0 included. A value that is empty or holds a space, a quote, `=`, `]`, `--`, a control character (a tab or line end too) or bytes that are not UTF-8 is quoted as Go quotes strings (`strconv.Unquote` gives it back); in Markdown, where `--` would end the comment, `--` inside the quotes is written `-\x2d`. A block run on to the one before it (`Continued`) is in that block's text and gets no line; a footnote written after its paragraph's continuation keeps its own part. In Markdown the line ends a list or quote.
 
@@ -56,16 +56,16 @@ flags.Parse(args)
 extractor := &gofastpdf.Extractor{SkipScanImages: *skip}
 ```
 
-`-stored` and `-exclude-display` take an optional value:
+`-stored`, `-exclude-display` and `-exclude-notes` take an optional value:
 
-| Given | `-stored` | `-exclude-display` |
-|---|---|---|
-| the flag alone, `=true` or `=all` | every kind (`Stored`) | every reason (`DisplayAny`) |
-| `=false` or `=` (empty) | off | off |
-| names separated by `,` or `+` (`=markup_comment,field_code`, `=hidden`) | those kinds only (`StoredKinds`), in the stored part or in any other | those reasons only |
-| a name that is not a kind or a reason | an error that lists the kinds (`StoredKindNames()`) | an error that lists the reasons (`hidden`, `no_ink`) |
+| Given | `-stored` | `-exclude-display` | `-exclude-notes` |
+|---|---|---|---|
+| the flag alone, `=true` or `=all` | every kind (`Stored`) | every reason (`DisplayAny`) | every kind (`ExcludeNotes`) |
+| `=false` or `=` (empty) | off | off | off |
+| names separated by `,` or `+` (`=markup_comment,field_code`, `=hidden`) | those kinds only (`StoredKinds`), in the stored part or in any other | those reasons only | those kinds only (`ExcludeNoteKinds`, as in `=comment,deletion`) |
+| a name that is not a kind or a reason | an error that lists the kinds (`StoredKindNames()`) | an error that lists the reasons (`hidden`, `no_ink`) | an error that lists the kinds (`NoteKindNames()`) |
 
-All seven flags are in every command, even where the library itself never writes that content: an embedded document read through `ExtractChild` may. A command may add a note of its own to a help text with `flags.Lookup(name).Usage += " (...)"`.
+All these flags are in every command, even where the library itself never writes that content: an embedded document read through `ExtractChild` may. A command may add a note of its own to a help text with `flags.Lookup(name).Usage += " (...)"`.
 
 Two more helpers keep the commands alike:
 
